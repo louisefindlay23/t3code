@@ -325,7 +325,9 @@ export const make = Effect.gen(function* () {
     if (pendingRead !== undefined) return Effect.succeed(pendingRead);
     const read = Deferred.makeUnsafe<boolean>();
     pendingRead = read;
-    return readAgentActivityPublishingActive(secrets).pipe(
+    // A server that pushes straight to APNs publishes agent activity without the relay link.
+    return Effect.all([readAgentActivityPublishingActive(secrets), directApns.isConfigured]).pipe(
+      Effect.map(([relayPublishing, directPublishing]) => relayPublishing || directPublishing),
       Effect.tap((active) =>
         Effect.sync(() => {
           lastAgentActivityPublishing = active;
@@ -348,9 +350,7 @@ export const make = Effect.gen(function* () {
 
   return ServerEnvironment.of({
     getEnvironmentId: Effect.succeed(environmentId),
-    // A server that pushes straight to APNs publishes agent activity without the relay link.
-    getDescriptor: Effect.all([agentActivityPublishing, directApns.isConfigured]).pipe(
-      Effect.map(([relayPublishing, directPublishing]) => relayPublishing || directPublishing),
+    getDescriptor: agentActivityPublishing.pipe(
       Effect.map((agentActivityPublishing) => ({
         ...descriptor,
         capabilities: { ...descriptor.capabilities, agentActivityPublishing },
