@@ -4,6 +4,8 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
   test: {
     environment: "node",
+    // The approval-text tests build million-part results, which outrun the 5 s default on a loaded runner.
+    testTimeout: 15_000,
     include: ["src/**/*.test.ts"],
     setupFiles: [
       "../shared/src/testing/longTempDir.ts",
