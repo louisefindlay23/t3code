@@ -980,6 +980,13 @@ describe("sidebar thread card layout", () => {
       ...(environments === 2 ? [{ environmentId: remoteId, label: remoteLabel }] : []),
     ]);
     stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
+    // Rows of an environment that is not connected are hidden.
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue(
+      environments === 2 ? [environmentId, remoteId] : [environmentId],
+    );
+    stack.defer(() =>
+      vi.mocked(useConnectedEnvironmentIds).mockReturnValue([EnvironmentId.make("local")]),
+    );
     const thread = (state: (typeof states)[number]) =>
       makeThreadFixture({
         environmentId: state === "long" ? longProject.environmentId : environmentId,
