@@ -955,6 +955,7 @@ const makeBoxState = Effect.gen(function* () {
   );
   const state = yield* ThreadManagement.layer.pipe(
     Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
+    Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
     Layer.provideMerge(Layer.merge(layerOrchestrator, ServerSettings.layerTest())),
     Layer.fresh,
     Layer.build,
