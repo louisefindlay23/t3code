@@ -103,7 +103,6 @@ import {
 import { QueuedMessageIcon } from "./queued-message-icon";
 import { shouldRecedeThreadRow } from "./thread-row-emphasis";
 import { ThreadSearchMatchExcerpt } from "./thread-search-match";
-import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import {
   ThreadHostPressureIcon,
   showThreadHostPressureNote,
