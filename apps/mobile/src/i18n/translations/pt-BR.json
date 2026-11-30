@@ -2589,7 +2589,6 @@
   "e880959d9520231a": "Revisar alterações",
   "9e25940062052a95": "Copiar link do PR ou thread",
   "67f5b13c3c7bcd40": "Compartilhar com convidado",
-  "6ab297fc3ab9954a": "Mover para outra máquina…",
   "bf1d7ee7d6d7cea7": "Continuar em outra máquina",
   "6a433e2e6d1cfd88": "Nova thread · {environment}",
   "fb49961cfffa5467": "Fechar paleta de comandos",
@@ -4818,26 +4817,6 @@
   "c789ca71fee32889": "Imagem Markdown",
   "b544b6d03b40aa09": "Imagem indisponível. {detail}",
   "280c97ea2a4db41e": "Carregando a imagem…",
-  "e8d108c0f0bba756": "Mover para outra máquina",
-  "f429d1a0ecdb1e5e": "A thread original continua aberta",
-  "8b012c428f1c91d2": "A thread agora continua em {target}, mas a original em {source} não pôde ser arquivada. Arquive-a você mesmo quando não precisar mais dela.",
-  "b82eac3ca0209e54": "Esta thread não está em um branch do Git, então só a conversa é movida.",
-  "5a01d5a5762508d6": "A nova thread continua no branch enviado {branch}.",
-  "550ec0e63530052e": "{count, plural, one {{count} commit não enviado será enviado antes de mover.} other {{count} commits não enviados serão enviados antes de mover.}}",
-  "e613c82bfecf6a74": "{branch} será enviada antes de mover, para que o novo thread continue nela.",
-  "e26ee42bdb32b379": "{count, plural, one {{count} arquivo não commitado será commitado e enviado antes de mover.} other {{count} arquivos não commitados serão commitados e enviados antes de mover.}}",
-  "aaec6db939eb00e9": "{count, plural, one {{count} mensagem antiga fica} other {{count} mensagens antigas ficam}} com a thread original.",
-  "da68b114883a830f": "A conversa continua em uma nova thread na outra máquina, e esta é arquivada. Desarquive-a para trazê-la de volta.",
-  "7459e60ee98599ff": "Nenhuma outra máquina conectada pode receber esta thread agora.",
-  "da40fed68d303cae": "Preparando a thread…",
-  "29d5d9fead9ee960": "Não foi possível preparar esta thread para a mudança.",
-  "b66f88ee2ddde1ec": "Projeto em {environment}",
-  "5082233254ca3ac0": "{environment} ainda não tem projetos. Adicione este repositório lá primeiro e depois mova a thread.",
-  "3e9b83f969b1ff91": "Nenhum projeto em {environment} corresponde ao repositório desta thread. Escolha um ou adicione o repositório lá primeiro.",
-  "29d77a71f037c81b": "Adicionar um projeto em {environment}",
-  "63d1d109c66bb0dd": "Esta thread está trabalhando. Interrompa-a primeiro e depois mova-a.",
-  "63739f23d55fa6a9": "Movendo…",
-  "a2ab5a33a3356e75": "Mover",
   "dafcea6833ff1b2f": "{appName}, Threads",
   "9e665ecb41862e2b": "Carregando threads…",
   "792fd010fcd31023": "Não foi possível pesquisar nas mensagens das threads",
@@ -5785,71 +5764,6 @@
   "1e2835c9878b9bab": "Adicionar projeto…",
   "7bbe4d815b395d6f": "A thread será movida quando estiver pronta",
   "9b813bb618d8ec11": "Ela é movida para o novo projeto quando a clonagem terminar.",
-  "99d51127f573296b": "Outra conta",
-  "8ec2c57414669b79": "Conecte um segundo espaço de trabalho ou usuário do {tracker}.",
-  "892f08d21b8e48a9": "Mesclar {layers} em {base} usando {kind, select, squash {squash} merge {merge} rebase {rebase} fastForward {fast-forward} other {{method}}} quando os requisitos forem atendidos. Isso pode acontecer imediatamente.",
-  "89bf40eb2503b6c5": "Novo dispositivo conectado a {environment}",
-  "c94b5fe9ef372bc0": "{device} se conectou pelo {product}. Se não foi você, remova-o em Configurações → Acesso no T3 Code desse computador.",
-  "bec67d0ed485f885": "{count, plural, one {{count} dispositivo se conectou} other {{count} dispositivos se conectaram}} pelo {product}. Se não foi você, remova-os em Configurações → Acesso no T3 Code desse computador.",
-  "18c30aa94d0a807f": "Diagnóstico de conexão",
-  "eb287395a09cd288": "Enviar traces de conexão",
-  "6787f93bbf6ce0b6": "Ajuda a equipe do T3 Code a corrigir problemas de conexão. Os traces incluem tempos, tipos de erro, um ID desta sessão do app e a versão do app, nunca suas conversas, prompts ou código. Você pode mudar isso em Configurações > Sobre o T3 Code > Diagnóstico.",
-  "0b1e4aecbd38e0cf": "Quando o app se conecta a um computador pelo {product}, ele envia à equipe do T3 Code quanto tempo cada etapa levou, o tipo de erro, um ID desta sessão do app e a versão do app. Os traces nunca incluem suas conversas, prompts ou código.",
-  "e0856d6a402ad821": "A política de {organization} não permite comandos de layout de worktree de projetos.",
-  "7150557773b3818b": "Na fila",
-  "efbeb3993ee2c3f5": "Na fila de {pool}",
-  "0398ca6c1d24b92d": "na fila, o próximo",
-  "0af6d5ffd5166214": "{count, plural, one {na fila, {count} à frente} other {na fila, {count} à frente}}",
-  "e114d37b32ab0dc7": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " precisa de um motivo."
-  ],
-  "7e1fd2eb570a372b": "{who} respondeu {choice}",
-  "a3c43735e1a81498": "Motivo para {title}",
-  "bfad234f016cfa3f": "O motivo, em uma frase. Ele acompanha a resposta que você escolher.",
-  "3759768c5d342c22": [
-    "respondida",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "8afa4fbe16f95bcf": [
-    "por ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ",",
-    " ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    }
-  ],
-  "0f93532dd76391fc": "Você respondeu {choice}",
-  "235902a19e95833b": [
-    "por você,",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "1a1beecff68a6e61": "Verificar conta Google",
-  "99451a5d2d40440f": "Retirada por {by}.",
-  "3ee30a50b70fffab": "Retirada por {by}: {reason}",
-  "201490988858b511": "retirada por {by}",
-  "46d614fa7b4bf1e5": "Execuções de workflow",
   "f6cf1627f4acc5ef": "Visibilidade do comentário",
   "eb1fd384ad5919dd": "Nota interna",
   "b45f0b467e9406d0": "Responder ao cliente",

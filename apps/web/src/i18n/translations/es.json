@@ -1885,7 +1885,6 @@
   "2eb493c9e7a5fe9a": "Vincular una pull request al hilo",
   "abbbacfec60327d7": "Mostrar elementos vinculados",
   "67f5b13c3c7bcd40": "Compartir con un invitado",
-  "e1a4d76b436f0a6d": "Mover hilo a {machine}…",
   "f2f55891dfec0f40": "Detén el hilo antes de moverlo.",
   "82da5b8b340217ac": "Reiniciar sesión del agente",
   "963d099509eabcd6": "La sesión del agente se reiniciará",
@@ -2326,66 +2325,8 @@
     "."
   ],
   "d71a78d5a0b8045d": "Obtener ayuda",
-  "b4f34d34a929a521": "No se pudo leer el hilo.",
-  "9dc24b3101a84fa3": "esta máquina",
-  "5532093308617570": "la otra máquina",
-  "af227160f4ea1d2a": "No se pudo mover el hilo.",
-  "6ba4cfbd0c498161": "Movido a {machine}",
-  "5bd43a2a2b5d880b": "No se pudo archivar el hilo original",
-  "57e3105bb5c1327e": "Archívalo en {machine} para no trabajar en ambos.",
-  "238ef13d10f080f7": "Proyecto en {machine}",
   "f89e7d09933131ce": "Selecciona un proyecto",
-  "1d7d49af679074e0": "Añadir proyecto a {machine}",
-  "3b959d4d38e37b76": "{count, plural, one {{count} mensaje antiguo se queda atrás para que el historial movido no supere 1 MB.} other {{count} mensajes antiguos se quedan atrás para que el historial movido no supere 1 MB.}}",
-  "63739f23d55fa6a9": "Moviendo…",
-  "684c0370f07f4169": "Mover",
-  "e613c82bfecf6a74": "{branch} se subirá antes de mover, para que el nuevo hilo continúe en ella.",
-  "c0a03023adb8f846": "El nuevo hilo continúa en {branch}, obtenida de su remoto.",
-  "550ec0e63530052e": "{count, plural, one {{count} commit sin subir se subirá antes de mover.} other {{count} commits sin subir se subirán antes de mover.}}",
-  "e26ee42bdb32b379": "{count, plural, one {{count} archivo sin confirmar se confirmará y se subirá antes de mover.} other {{count} archivos sin confirmar se confirmarán y se subirán antes de mover.}}",
-  "7767027ae49ce4ea": [
-    "Mover hilo a ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "1c6227ffe39445e0": [
-    "El hilo continúa en ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " con su conversación. El original se archiva en ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    "; desarchívalo para recuperarlo."
-  ],
-  "f4769e41b04c86ed": "Leyendo el hilo…",
-  "6c8a9398e96a5885": "Esa máquina ya no está conectada, o esta conexión no puede iniciar hilos en ella.",
   "80d58a3fd4e4212a": "Proyecto",
-  "0ee725c0c98825c1": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " todavía no tiene este proyecto."
-  ],
-  "609fc7e2021ac799": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " no tiene proyectos a los que mover el hilo."
-  ],
-  "b3baf8862c5b9280": "Este hilo no trabaja en una rama de Git, así que el nuevo hilo empieza en la carpeta del proyecto.",
   "b9e49ec03efc8383": "No hay ningún hilo activo",
   "fc7b51a6f2a86236": "Elige un hilo para continuar",
   "7543807a82fa9ccd": "Selecciona un hilo existente o crea uno nuevo para empezar.",
@@ -2963,7 +2904,6 @@
   "666f3ac177c116b6": "Filtrar por {project}",
   "1385e2d8bd696370": "Convertir en proyecto",
   "f83a8e1234105a07": "Mover a proyecto",
-  "7242cc8061096bc4": "Mover a entorno",
   "fcf482cda9bf739f": "Resolución automática",
   "39eb35d54cacd314": "Según los ajustes",
   "65e3725b1c46b314": "Nunca",
@@ -13174,169 +13114,6 @@
   "13cde8ccf0b735c9": "Muévelo al nuevo proyecto cuando el proyecto esté listo.",
   "7bbe4d815b395d6f": "El hilo se moverá cuando esté listo",
   "9b813bb618d8ec11": "Se moverá al nuevo proyecto cuando termine la clonación.",
-  "99d51127f573296b": "Otra cuenta",
-  "8ec2c57414669b79": "Conecta un segundo espacio de trabajo o usuario de {tracker}.",
-  "99963c0142e17f00": "Para la nueva cuenta de {tracker}.",
-  "6d8e4ebc889bace9": "Añadir cuenta",
-  "8a883c4fbc127b68": "Activando la fusión automática de la pila...",
-  "5fb2a26ae31e8983": "No se pudo activar la fusión automática de la pila",
-  "986d0dcbf4dd0098": "Fusión automática de la pila activada",
-  "f3ed1f63c8a3eef2": "{host} fusionará la pila hasta #{number} cuando se cumplan sus requisitos.",
-  "bd536a0a1754f6cb": "No se pudo cancelar la fusión automática de la pila",
-  "bb90ac3b2f3a72d5": "El host rechazó cancelar la fusión automática. Actualiza e inténtalo de nuevo.",
-  "9c28753c777c37b7": "{count, plural, one {¿Fusionar automáticamente {count} {term, select, mr {merge request} cr {solicitud de cambios} other {pull request}}?} other {¿Fusionar automáticamente {count} {term, select, mr {merge requests} cr {solicitudes de cambios} other {pull requests}}?}}",
-  "a86b49982e18784d": "Fusiona #{number} y sus capas sin fusionar de debajo en {base} mediante {method} cuando todas cumplan los requisitos de {host}. Puede ocurrir de inmediato.",
-  "b1afda5c964deee4": [
-    "Fusión automática de la pila (",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ")"
-  ],
-  "33d18dda74f6d7b3": "Cancelar la fusión automática de la pila",
-  "012c67c7f1a99e33": "Fusión automática de la pila",
-  "4a18481bea4b4ad5": "Nuevo dispositivo conectado a {environmentLabel}",
-  "4144ab6aa487528a": "{device} se conectó a través de {product}. ¿No fuiste tú? Revísalo.",
-  "a10cfdb27152c757": "{count, plural, one {{count} dispositivo se conectó} other {{count} dispositivos se conectaron}} a través de {product}. ¿No fuiste tú? Revísalos.",
-  "e0856d6a402ad821": "La política de {organization} no permite comandos de diseño de worktrees de proyectos.",
-  "206811f6f441bfc7": "Este proyecto prepara los worktrees con su propio comando, que nadie ha aprobado tal como está escrito ahora. Esta conexión no puede aprobarlo: apruébalo desde un cliente que pueda usar el terminal.",
-  "b8087c9a70c26da9": "No se pudo aprobar el comando de diseño de worktrees.",
-  "49eda70cfd56e621": "Se ejecuta cuando empieza un hilo en un worktree y cuando se restaura su carpeta",
-  "188ccaa1199f5611": "Se ejecuta cuando se elimina el worktree de un hilo",
-  "7e8476e7306acabe": "¿Permitir que este proyecto ejecute sus comandos de worktree?",
-  "8e11914556fd8b13": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " prepara los hilos en worktrees con sus propios comandos de ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "t3.json"
-    },
-    ". Se ejecutan en la máquina de este entorno con tus permisos, fuera de cualquier sandbox de agente. Se te volverá a preguntar cada vez que cambie su texto."
-  ],
-  "46807acd02a4ff72": "Aprobar y continuar",
-  "a9cb97fca6a6576b": "Comando de creación",
-  "90f45a354884ccdd": "Comando de eliminación",
-  "78e308ada516928b": "No se pudo aprobar el comando",
-  "a0c772d32a233da6": "No se pudo revocar la aprobación",
-  "0cdc8cdbed3e5eae": "Diseño de worktrees",
-  "c17b25519e2b194e": "No se pudieron cargar los comandos de diseño de worktrees",
-  "5ccd5614c65f8d1f": "Revocar la aprobación del comando {kind}",
-  "80c3794a5fa12f3a": "Aprobar el comando {kind}",
-  "f206891e124c77b0": [
-    "El ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "t3.json"
-    },
-    " de este proyecto prepara los hilos en worktrees con sus propios comandos. Se ejecutan en la máquina de este entorno con tus permisos y solo tal como se aprobaron aquí: un comando cuyo texto cambia necesita aprobación de nuevo."
-  ],
-  "f6a91589456cca50": "Aprobado",
-  "c92657bb7f2293ff": "Necesita aprobación",
-  "f1e5c1be1ac92361": "Aprobar",
-  "fcb5f3c4d4753326": "Esta conexión no puede aprobar comandos. Usa un cliente que pueda usar el terminal.",
-  "7150557773b3818b": "En cola",
-  "efbeb3993ee2c3f5": "En cola para {pool}",
-  "0398ca6c1d24b92d": "en cola, el siguiente",
-  "0af6d5ffd5166214": "{count, plural, one {en cola, {count} delante} other {en cola, {count} delante}}",
-  "49be26a27dcb30e5": "en cola",
-  "4e96712d839ccbff": "{who} dijo {choice}",
-  "19097cfb8f5a79cf": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " dijo",
-    " ",
-    {
-      "t": "span",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "k": "_gt_value_3",
-        "v": "v"
-      }
-    },
-    "."
-  ],
-  "e7bbf693910057bf": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " dijo",
-    " ",
-    {
-      "t": "span",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "k": "_gt_value_3",
-        "v": "v"
-      }
-    },
-    ": ",
-    {
-      "i": 4,
-      "k": "_gt_value_4",
-      "v": "v"
-    }
-  ],
-  "3759768c5d342c22": [
-    "respondida",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "e114d37b32ab0dc7": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " necesita un motivo."
-  ],
-  "91aadfc843c600de": "Verificar cuenta de Google",
-  "201490988858b511": "retirada por {by}",
-  "99451a5d2d40440f": "Retirada por {by}.",
-  "3ee30a50b70fffab": "Retirada por {by}: {reason}",
-  "92e129bf413a1220": "retirada",
-  "800966eb58181745": "Comprobando qué idiomas admite el modelo…",
-  "410dded6e21c280d": "El stash está lleno",
-  "1af8d12ac21cb183": "El stash admite {max} prompts. Restaura o elimina uno para hacer sitio; el campo de texto se dejó como estaba.",
-  "381ceed77cb8b2b3": "Detener {name}",
-  "5b9fda36b610d25c": "Detener",
-  "1d372f6d555dde3c": "Detener todos los dispositivos",
-  "06d3fe3e6b255d15": [
-    "+",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " más"
-  ],
-  "f1b18820c0ab93ac": [
-    "+",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " más en Elementos vinculados"
-  ],
   "717c1c47a852a1a5": "Pausar narración",
   "0eceb5780908eb6c": "Leer en voz alta",
   "3ee98da81538c6de": "No se pudo reproducir la narración.",

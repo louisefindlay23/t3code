@@ -1885,7 +1885,6 @@
   "2eb493c9e7a5fe9a": "Vincular pull request à thread",
   "abbbacfec60327d7": "Mostrar itens vinculados",
   "67f5b13c3c7bcd40": "Compartilhar com convidado",
-  "e1a4d76b436f0a6d": "Mover thread para {machine}…",
   "f2f55891dfec0f40": "Pare a thread antes de movê-la.",
   "82da5b8b340217ac": "Reiniciar a sessão do agente",
   "963d099509eabcd6": "A sessão do agente será reiniciada",
@@ -2326,66 +2325,8 @@
     "."
   ],
   "d71a78d5a0b8045d": "Obter ajuda",
-  "b4f34d34a929a521": "Não foi possível ler a thread.",
-  "9dc24b3101a84fa3": "esta máquina",
-  "5532093308617570": "a outra máquina",
-  "af227160f4ea1d2a": "Não foi possível mover a thread.",
-  "6ba4cfbd0c498161": "Movida para {machine}",
-  "5bd43a2a2b5d880b": "Não foi possível arquivar a thread original",
-  "57e3105bb5c1327e": "Arquive-a em {machine} para não trabalhar nas duas.",
-  "238ef13d10f080f7": "Projeto em {machine}",
   "f89e7d09933131ce": "Selecione um projeto",
-  "1d7d49af679074e0": "Adicionar projeto a {machine}",
-  "3b959d4d38e37b76": "{count, plural, one {{count} mensagem mais antiga fica para trás para manter o histórico movido abaixo de 1 MB.} other {{count} mensagens mais antigas ficam para trás para manter o histórico movido abaixo de 1 MB.}}",
-  "63739f23d55fa6a9": "Movendo…",
-  "684c0370f07f4169": "Mover",
-  "e613c82bfecf6a74": "{branch} será enviada antes de mover, para que o novo thread continue nela.",
-  "c0a03023adb8f846": "A nova thread continua em {branch}, obtida do remoto.",
-  "550ec0e63530052e": "{count, plural, one {{count} commit não enviado será enviado antes de mover.} other {{count} commits não enviados serão enviados antes de mover.}}",
-  "e26ee42bdb32b379": "{count, plural, one {{count} arquivo não commitado será commitado e enviado antes de mover.} other {{count} arquivos não commitados serão commitados e enviados antes de mover.}}",
-  "7767027ae49ce4ea": [
-    "Mover thread para ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "1c6227ffe39445e0": [
-    "A thread continua em ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " com a conversa. A original é arquivada em ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    "; desarquive-a para trazê-la de volta."
-  ],
-  "f4769e41b04c86ed": "Lendo a thread…",
-  "6c8a9398e96a5885": "Essa máquina não está mais conectada, ou esta conexão não pode iniciar threads nela.",
   "80d58a3fd4e4212a": "Projeto",
-  "0ee725c0c98825c1": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " ainda não tem este projeto."
-  ],
-  "609fc7e2021ac799": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " não tem projetos para onde mover a thread."
-  ],
-  "b3baf8862c5b9280": "Esta thread não trabalha em um branch do Git, então a nova thread começa na pasta do projeto.",
   "b9e49ec03efc8383": "Nenhuma thread ativa",
   "fc7b51a6f2a86236": "Escolha uma thread para continuar",
   "7543807a82fa9ccd": "Selecione uma thread existente ou crie uma nova para começar.",
@@ -2963,7 +2904,6 @@
   "666f3ac177c116b6": "Filtrar por {project}",
   "1385e2d8bd696370": "Transformar em projeto",
   "f83a8e1234105a07": "Mover para o projeto",
-  "7242cc8061096bc4": "Mover para ambiente",
   "fcf482cda9bf739f": "Comportamento da conclusão automática",
   "39eb35d54cacd314": "Seguir as configurações",
   "65e3725b1c46b314": "Nunca",
@@ -13179,169 +13119,6 @@
   "13cde8ccf0b735c9": "Mova-a para o novo projeto quando o projeto estiver pronto.",
   "7bbe4d815b395d6f": "A thread será movida quando estiver pronta",
   "9b813bb618d8ec11": "Ela é movida para o novo projeto quando a clonagem terminar.",
-  "99d51127f573296b": "Outra conta",
-  "8ec2c57414669b79": "Conecte um segundo espaço de trabalho ou usuário do {tracker}.",
-  "99963c0142e17f00": "Para a nova conta do {tracker}.",
-  "6d8e4ebc889bace9": "Adicionar conta",
-  "8a883c4fbc127b68": "Ativando o merge automático da pilha...",
-  "5fb2a26ae31e8983": "Não foi possível ativar o merge automático da pilha",
-  "986d0dcbf4dd0098": "Merge automático da pilha ativado",
-  "f3ed1f63c8a3eef2": "{host} vai mesclar a pilha até o #{number} quando os requisitos forem atendidos.",
-  "bd536a0a1754f6cb": "Não foi possível cancelar o merge automático da pilha",
-  "bb90ac3b2f3a72d5": "O host recusou o cancelamento do merge automático. Atualize e tente novamente.",
-  "9c28753c777c37b7": "{count, plural, one {Mesclar automaticamente {count} {term, select, mr {merge request} cr {solicitação de alteração} other {pull request}}?} other {Mesclar automaticamente {count} {term, select, mr {merge requests} cr {solicitações de alteração} other {pull requests}}?}}",
-  "a86b49982e18784d": "Mescla o #{number} e as camadas não mescladas abaixo dele em {base} usando {method} quando todas atenderem aos requisitos de {host}. Isso pode acontecer imediatamente.",
-  "b1afda5c964deee4": [
-    "Merge automático da pilha (",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ")"
-  ],
-  "33d18dda74f6d7b3": "Cancelar merge automático da pilha",
-  "012c67c7f1a99e33": "Merge automático da pilha",
-  "4a18481bea4b4ad5": "Novo dispositivo conectado a {environmentLabel}",
-  "4144ab6aa487528a": "{device} se conectou pelo {product}. Não foi você? Revise.",
-  "a10cfdb27152c757": "{count, plural, one {{count} dispositivo se conectou} other {{count} dispositivos se conectaram}} pelo {product}. Não foi você? Revise.",
-  "e0856d6a402ad821": "A política de {organization} não permite comandos de layout de worktree de projetos.",
-  "206811f6f441bfc7": "Este projeto prepara os worktrees com um comando próprio, que ninguém aprovou como está escrito agora. Esta conexão não pode aprová-lo: aprove-o em um cliente que possa usar o terminal.",
-  "b8087c9a70c26da9": "Não foi possível aprovar o comando de layout de worktree.",
-  "49eda70cfd56e621": "Executado quando uma thread em worktree começa e quando a pasta dela é restaurada",
-  "188ccaa1199f5611": "Executado quando o worktree de uma thread é removido",
-  "7e8476e7306acabe": "Permitir que este projeto execute seus comandos de worktree?",
-  "8e11914556fd8b13": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " prepara as threads em worktree com comandos próprios de ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "t3.json"
-    },
-    ". Eles são executados na máquina deste ambiente com as suas permissões, fora de qualquer sandbox de agente. Você será perguntado de novo sempre que o texto deles mudar."
-  ],
-  "46807acd02a4ff72": "Aprovar e continuar",
-  "a9cb97fca6a6576b": "Comando de criação",
-  "90f45a354884ccdd": "Comando de remoção",
-  "78e308ada516928b": "Não foi possível aprovar o comando",
-  "a0c772d32a233da6": "Não foi possível revogar a aprovação",
-  "0cdc8cdbed3e5eae": "Layout de worktree",
-  "c17b25519e2b194e": "Não foi possível carregar os comandos de layout de worktree",
-  "5ccd5614c65f8d1f": "Revogar a aprovação do comando {kind}",
-  "80c3794a5fa12f3a": "Aprovar o comando {kind}",
-  "f206891e124c77b0": [
-    "O ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "t3.json"
-    },
-    " deste projeto prepara as threads em worktree com comandos próprios. Eles são executados na máquina deste ambiente com as suas permissões e somente como aprovados aqui: um comando cujo texto muda precisa de aprovação de novo."
-  ],
-  "f6a91589456cca50": "Aprovado",
-  "c92657bb7f2293ff": "Precisa de aprovação",
-  "f1e5c1be1ac92361": "Aprovar",
-  "fcb5f3c4d4753326": "Esta conexão não pode aprovar comandos. Use um cliente que possa usar o terminal.",
-  "7150557773b3818b": "Na fila",
-  "efbeb3993ee2c3f5": "Na fila de {pool}",
-  "0398ca6c1d24b92d": "na fila, o próximo",
-  "0af6d5ffd5166214": "{count, plural, one {na fila, {count} à frente} other {na fila, {count} à frente}}",
-  "49be26a27dcb30e5": "na fila",
-  "4e96712d839ccbff": "{who} disse {choice}",
-  "19097cfb8f5a79cf": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " disse",
-    " ",
-    {
-      "t": "span",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "k": "_gt_value_3",
-        "v": "v"
-      }
-    },
-    "."
-  ],
-  "e7bbf693910057bf": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " disse",
-    " ",
-    {
-      "t": "span",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "k": "_gt_value_3",
-        "v": "v"
-      }
-    },
-    ": ",
-    {
-      "i": 4,
-      "k": "_gt_value_4",
-      "v": "v"
-    }
-  ],
-  "3759768c5d342c22": [
-    "respondida",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "e114d37b32ab0dc7": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " precisa de um motivo."
-  ],
-  "91aadfc843c600de": "Verificar conta Google",
-  "201490988858b511": "retirada por {by}",
-  "99451a5d2d40440f": "Retirada por {by}.",
-  "3ee30a50b70fffab": "Retirada por {by}: {reason}",
-  "92e129bf413a1220": "retirada",
-  "800966eb58181745": "Verificando quais idiomas o modelo suporta…",
-  "410dded6e21c280d": "Os guardados estão cheios",
-  "1af8d12ac21cb183": "Os guardados comportam {max} prompts. Restaure ou exclua um para abrir espaço; o campo de texto ficou como estava.",
-  "381ceed77cb8b2b3": "Parar {name}",
-  "5b9fda36b610d25c": "Parar",
-  "1d372f6d555dde3c": "Parar todos os dispositivos",
-  "06d3fe3e6b255d15": [
-    "+",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " mais"
-  ],
-  "f1b18820c0ab93ac": [
-    "+",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " mais em Itens vinculados"
-  ],
   "717c1c47a852a1a5": "Pausar narração",
   "0eceb5780908eb6c": "Ler em voz alta",
   "3ee98da81538c6de": "Não foi possível reproduzir a narração.",

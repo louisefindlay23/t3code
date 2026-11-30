@@ -47,7 +47,6 @@ import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
-import * as ThreadMoveService from "../orchestration-v2/ThreadMoveService.ts";
 import * as PeerLinkRequests from "../peer/PeerLinkRequests.ts";
 import * as ThreadImportService from "../orchestration-v2/ThreadImportService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
@@ -190,12 +189,7 @@ const layerTools = Layer.mergeAll(
     ),
   ),
   Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
-  Layer.provide(
-    Layer.mergeAll(
-      Layer.mock(ThreadSearch.ThreadSearch)({}),
-      Layer.mock(ThreadMoveService.ThreadMoveService)({}),
-    ),
-  ),
+  Layer.provide(Layer.mergeAll(Layer.mock(ThreadSearch.ThreadSearch)({}))),
   Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
   Layer.provide(
     Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/p" }),

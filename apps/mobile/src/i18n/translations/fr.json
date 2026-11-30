@@ -2589,7 +2589,6 @@
   "e880959d9520231a": "Vérifier les modifications",
   "9e25940062052a95": "Copier le lien de la PR ou le fil",
   "67f5b13c3c7bcd40": "Partager avec un invité",
-  "6ab297fc3ab9954a": "Déplacer vers une autre machine…",
   "bf1d7ee7d6d7cea7": "Continuer sur une autre machine",
   "6a433e2e6d1cfd88": "Nouveau fil · {environment}",
   "fb49961cfffa5467": "Fermer la palette de commandes",
@@ -4818,26 +4817,6 @@
   "c789ca71fee32889": "Image Markdown",
   "b544b6d03b40aa09": "Image indisponible. {detail}",
   "280c97ea2a4db41e": "Chargement de l’image…",
-  "e8d108c0f0bba756": "Déplacer vers une autre machine",
-  "f429d1a0ecdb1e5e": "Le fil d’origine est toujours ouvert",
-  "8b012c428f1c91d2": "Le fil continue maintenant sur {target}, mais l’original sur {source} n’a pas pu être archivé. Archivez-le vous-même quand vous n’en aurez plus besoin.",
-  "b82eac3ca0209e54": "Ce fil n’est pas sur une branche Git, seule la conversation est donc déplacée.",
-  "5a01d5a5762508d6": "Le nouveau fil continue sur la branche poussée {branch}.",
-  "550ec0e63530052e": "{count, plural, one {{count} commit non poussé sera poussé avant le déplacement.} other {{count} commits non poussés seront poussés avant le déplacement.}}",
-  "e613c82bfecf6a74": "{branch} sera poussée avant le déplacement, afin que le nouveau fil continue dessus.",
-  "e26ee42bdb32b379": "{count, plural, one {{count} fichier non commité sera commité et poussé avant le déplacement.} other {{count} fichiers non commités seront commités et poussés avant le déplacement.}}",
-  "aaec6db939eb00e9": "{count, plural, one {{count} ancien message reste} other {{count} anciens messages restent}} avec le fil d’origine.",
-  "da68b114883a830f": "La conversation continue dans un nouveau fil sur l’autre machine, et celui-ci est archivé. Désarchivez-le pour le récupérer.",
-  "7459e60ee98599ff": "Aucune autre machine connectée ne peut reprendre ce fil pour le moment.",
-  "da40fed68d303cae": "Préparation du fil…",
-  "29d5d9fead9ee960": "Impossible de préparer ce fil pour le déplacement.",
-  "b66f88ee2ddde1ec": "Projet sur {environment}",
-  "5082233254ca3ac0": "{environment} n’a encore aucun projet. Ajoutez-y d’abord ce dépôt, puis déplacez le fil.",
-  "3e9b83f969b1ff91": "Aucun projet sur {environment} ne correspond au dépôt de ce fil. Choisissez-en un, ou ajoutez-y d’abord le dépôt.",
-  "29d77a71f037c81b": "Ajouter un projet sur {environment}",
-  "63d1d109c66bb0dd": "Ce fil est en cours. Interrompez-le d’abord, puis déplacez-le.",
-  "63739f23d55fa6a9": "Déplacement…",
-  "a2ab5a33a3356e75": "Déplacer",
   "dafcea6833ff1b2f": "{appName}, Conversations",
   "9e665ecb41862e2b": "Chargement des fils…",
   "792fd010fcd31023": "Impossible de rechercher dans les messages des fils",
@@ -5785,71 +5764,6 @@
   "1e2835c9878b9bab": "Ajouter un projet…",
   "7bbe4d815b395d6f": "Le fil sera déplacé une fois prêt",
   "9b813bb618d8ec11": "Il sera déplacé vers le nouveau projet une fois le clonage terminé.",
-  "99d51127f573296b": "Autre compte",
-  "8ec2c57414669b79": "Connectez un second espace de travail ou utilisateur {tracker}.",
-  "892f08d21b8e48a9": "Fusionner {layers} dans {base} avec {kind, select, squash {squash} merge {merge} rebase {rebase} fastForward {fast-forward} other {{method}}} dès que leurs conditions sont remplies. Cela peut se produire immédiatement.",
-  "89bf40eb2503b6c5": "Nouvel appareil connecté à {environment}",
-  "c94b5fe9ef372bc0": "{device} s’est connecté via {product}. Si ce n’était pas vous, supprimez-le dans Paramètres → Accès de T3 Code sur cet ordinateur.",
-  "bec67d0ed485f885": "{count, plural, one {{count} appareil s’est connecté} other {{count} appareils se sont connectés}} via {product}. Si ce n’était pas vous, supprimez-les dans Paramètres → Accès de T3 Code sur cet ordinateur.",
-  "18c30aa94d0a807f": "Diagnostic de connexion",
-  "eb287395a09cd288": "Envoyer les traces de connexion",
-  "6787f93bbf6ce0b6": "Aide l’équipe T3 Code à résoudre les problèmes de connexion. Les traces contiennent des durées, des types d’erreur, un identifiant de cette session de l’app et la version de l’app, jamais vos fils, prompts ni votre code. Modifiable dans Réglages > À propos de T3 Code > Diagnostic.",
-  "0b1e4aecbd38e0cf": "Quand l’app se connecte à un ordinateur via {product}, elle envoie à l’équipe T3 Code la durée de chaque étape, le type d’erreur, un identifiant de cette session de l’app et la version de l’app. Les traces n’incluent jamais vos fils, prompts ni votre code.",
-  "e0856d6a402ad821": "La politique de {organization} n’autorise pas les commandes de disposition des worktrees des projets.",
-  "7150557773b3818b": "En file d’attente",
-  "efbeb3993ee2c3f5": "En attente de {pool}",
-  "0398ca6c1d24b92d": "en attente, le prochain",
-  "0af6d5ffd5166214": "{count, plural, one {en attente, {count} devant} other {en attente, {count} devant}}",
-  "e114d37b32ab0dc7": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " nécessite une raison."
-  ],
-  "7e1fd2eb570a372b": "{who} a répondu {choice}",
-  "a3c43735e1a81498": "Raison pour {title}",
-  "bfad234f016cfa3f": "Pourquoi, en une phrase. Elle accompagne la réponse que vous choisissez.",
-  "3759768c5d342c22": [
-    "répondue",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "8afa4fbe16f95bcf": [
-    "par ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ",",
-    " ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    }
-  ],
-  "0f93532dd76391fc": "Vous avez répondu {choice}",
-  "235902a19e95833b": [
-    "par vous,",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "1a1beecff68a6e61": "Vérifier le compte Google",
-  "99451a5d2d40440f": "Retirée par {by}.",
-  "3ee30a50b70fffab": "Retirée par {by} : {reason}",
-  "201490988858b511": "retirée par {by}",
-  "46d614fa7b4bf1e5": "Exécutions de workflow",
   "f6cf1627f4acc5ef": "Visibilité du commentaire",
   "eb1fd384ad5919dd": "Note interne",
   "b45f0b467e9406d0": "Répondre au client",
