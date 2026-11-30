@@ -514,7 +514,7 @@
   "f5bf314f4bd18441": "This device is waiting for approval on the host.",
   "94c2caab0a9d17a6": "The environment could not authorize the connection.",
   "d084f7f88e5bf041": "{host} froze for {seconds}s",
-  "ca97b6934f016952": "Its CPU is overloaded (load {load} on {cpuCount} cores).",
+  "08b9f06856f3c309": "Its CPU is overloaded (load {load} on {cpuCount, plural, one {{cpuCount} core} other {{cpuCount} cores}}).",
   "93e37fedae7eaa5b": "T3 Code on {host} was too busy to answer.",
   "5c5941732d5dfac6": "The pairing details are invalid.",
   "b8ca23ad7dda376e": "That address reaches {host}, a different machine. Add it as its own environment instead.",
@@ -1885,7 +1885,6 @@
   "2eb493c9e7a5fe9a": "Link pull request to thread",
   "abbbacfec60327d7": "Show linked items",
   "67f5b13c3c7bcd40": "Share with guest",
-  "e1a4d76b436f0a6d": "Move thread to {machine}…",
   "f2f55891dfec0f40": "Stop the thread before moving it.",
   "82da5b8b340217ac": "Restart agent session",
   "963d099509eabcd6": "Agent session will restart",
@@ -2326,66 +2325,8 @@
     "."
   ],
   "d71a78d5a0b8045d": "Get help",
-  "b4f34d34a929a521": "Could not read the thread.",
-  "9dc24b3101a84fa3": "this machine",
-  "5532093308617570": "the other machine",
-  "af227160f4ea1d2a": "Could not move the thread.",
-  "6ba4cfbd0c498161": "Moved to {machine}",
-  "5bd43a2a2b5d880b": "The original thread could not be archived",
-  "57e3105bb5c1327e": "Archive it on {machine} to avoid working in both.",
-  "238ef13d10f080f7": "Project on {machine}",
   "f89e7d09933131ce": "Select a project",
-  "1d7d49af679074e0": "Add project to {machine}",
-  "3b959d4d38e37b76": "{count, plural, one {{count} older message stays behind to keep the moved history under 1 MB.} other {{count} older messages stay behind to keep the moved history under 1 MB.}}",
-  "63739f23d55fa6a9": "Moving…",
-  "684c0370f07f4169": "Move",
-  "e613c82bfecf6a74": "{branch} will be pushed before moving, so the new thread continues on it.",
-  "c0a03023adb8f846": "The new thread continues on {branch}, checked out from its remote.",
-  "550ec0e63530052e": "{count, plural, one {{count} unpushed commit will be pushed before moving.} other {{count} unpushed commits will be pushed before moving.}}",
-  "e26ee42bdb32b379": "{count, plural, one {{count} uncommitted file will be committed and pushed before moving.} other {{count} uncommitted files will be committed and pushed before moving.}}",
-  "7767027ae49ce4ea": [
-    "Move thread to ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "1c6227ffe39445e0": [
-    "The thread continues on ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " with its conversation. The original is archived on ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    "; unarchive it to bring it back."
-  ],
-  "f4769e41b04c86ed": "Reading the thread…",
-  "6c8a9398e96a5885": "That machine is no longer connected, or this connection cannot start threads on it.",
   "80d58a3fd4e4212a": "Project",
-  "0ee725c0c98825c1": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " does not have this project yet."
-  ],
-  "609fc7e2021ac799": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " has no projects to move the thread into."
-  ],
-  "b3baf8862c5b9280": "This thread is not on a Git branch, so the new thread starts in the project folder.",
   "b9e49ec03efc8383": "No active thread",
   "fc7b51a6f2a86236": "Pick a thread to continue",
   "7543807a82fa9ccd": "Select an existing thread or create a new one to get started.",
@@ -2958,11 +2899,11 @@
   "6dd1f458bcd6a2ea": "Regenerating…",
   "de30fdae5b3fea98": "Regenerate title",
   "dffd2e20f7ff5aa1": "Mark unread",
+  "d709a32da2c8bdac": "Continue on another machine…",
   "3364346f40934e88": "Show all projects",
   "666f3ac177c116b6": "Filter by {project}",
   "1385e2d8bd696370": "Turn into project",
   "f83a8e1234105a07": "Move to project",
-  "7242cc8061096bc4": "Move to Environment",
   "fcf482cda9bf739f": "Auto-settle behavior",
   "39eb35d54cacd314": "Follow settings",
   "65e3725b1c46b314": "Never",
@@ -4378,6 +4319,7 @@
   ],
   "02d9667ff2c8e0b8": "Issue {key}: {title}",
   "4276743ee60a3c62": "{count, plural, one {{count} comment} other {{count} comments}}",
+  "ebbd5bb8cf5fcaf3": "Assignees: {names}",
   "42f634397f3960aa": "Show in thread details",
   "e3738ef0423ddfe7": "Reset to default",
   "ae10d34e11064fec": "Version Control",
@@ -4456,6 +4398,33 @@
   "f67b82db6ff66321": "Previous match",
   "bac07cd397c7d1a8": "Next match",
   "add695e6e4871706": "Close find",
+  "4c31fb11f7b5721e": "Moving to {machine}",
+  "73a8d7a040b51158": "Continues on {machine}",
+  "8f46ca44db8b107b": "Moving to {machine} when this turn ends",
+  "b3da0064b6c4d977": "Sending a message keeps it here instead.",
+  "cc93bcdd28a2223e": "Could not cancel the move",
+  "00de64d19d985ed3": "Keep it here",
+  "e7ba3939542e8ee1": "Moving to {machine}…",
+  "c3f86e567586e075": "This thread continues on {machine}",
+  "6de54bd779ddbea2": "This copy is read-only.",
+  "0cb6363ad389e8e3": "{machine} (not linked yet)",
+  "8a86ede7e9633733": "This machine is not linked to {machine} yet. Moving the thread links them first, with a code this device creates there. Choose what agents here may do there.",
+  "8d565e4ae2a09706": "Link and move",
+  "26aeccb614ec69f1": "Accepted",
+  "71b73be0c5a65a98": "Accepted for {machine}",
+  "7f7f6116f1c8f3a9": "Closed",
+  "b06ef4b2859a190c": "Move this thread",
+  "d390f18edf064da1": "The thread could not be moved.",
+  "f857fb59247dda45": "Move this thread to another machine?",
+  "6b2743e5e1d65c18": "Only someone who can run agents on this machine can move it or decline.",
+  "3f20afb36f9e7ad5": "Asking linked machines…",
+  "599ad83173ef7607": "Move",
+  "1ad453f8658db1fe": "It moves with its conversation and its code, uncommitted changes included. This copy becomes read-only.",
+  "b5ff56c423bb517c": "Thread moved",
+  "df81ee52b275f2cb": "Thread moved from",
+  "fa7716793d9cd5e6": "from another machine",
+  "6ef05430a4278089": "Open on {machine}",
+  "7417d72c5c18c78f": "Could not move to {machine}",
   "ac6f0547a17af482": "running",
   "ff6a691011a6c521": "failed",
   "dcc2eb7f42d0ac64": "stopped",
@@ -4876,6 +4845,15 @@
   "9eb2900e080885a9": "Other models",
   "692ab6310c81b85f": "Choose a model",
   "fe8ed6127f1d8a28": "Try again",
+  "0d99aa07d84da48f": "Could not move the thread to {machine}",
+  "16f8dc3158c3bb13": "This machine has no linked machines.",
+  "d5d1c6fe8ec7b980": "Link one in Settings",
+  "b7e27e07d1d142cc": "Machine to continue on",
+  "24b1927fc2e8a7a9": "Move thread",
+  "b86bf0a7bb25c28a": "Move to {machine}",
+  "5c22704c8f35eb62": "Continue on another machine",
+  "f174b5d3c91658f9": "The thread moves with its conversation and its code, including commits you have not pushed and uncommitted changes. This copy becomes read-only.",
+  "619892264737e0aa": "Asking linked machines…",
   "b587aeb10f238d17": "Download model",
   "c89e52c7e756475e": "Needs an admin to download",
   "0ce52f02e2622a13": [
@@ -11681,6 +11659,7 @@
   "d4d21ada26ceeb4e": "Use {label} theme, currently active",
   "1ad8f0ea72e46432": "Use {label} theme",
   "8ef2b7c62fc504fa": "Duplicate {label}",
+  "e5096c7976a98844": "{label} copy",
   "885721ab59f2647b": "Export {label}",
   "161ae90f23219c76": "Remove themes from {collectionLabel}",
   "0a539f726e6982d3": "Remove {label}",
@@ -13148,169 +13127,6 @@
   "13cde8ccf0b735c9": "Move it to the new project once the project is ready.",
   "7bbe4d815b395d6f": "Thread will move when ready",
   "9b813bb618d8ec11": "It moves to the new project once the clone finishes.",
-  "99d51127f573296b": "Another account",
-  "8ec2c57414669b79": "Connect a second {tracker} workspace or user.",
-  "99963c0142e17f00": "For the new {tracker} account.",
-  "6d8e4ebc889bace9": "Add account",
-  "8a883c4fbc127b68": "Enabling stack auto-merge...",
-  "5fb2a26ae31e8983": "Could not enable stack auto-merge",
-  "986d0dcbf4dd0098": "Stack auto-merge enabled",
-  "f3ed1f63c8a3eef2": "{host} merges the stack through #{number} once its requirements are met.",
-  "bd536a0a1754f6cb": "Could not cancel stack auto-merge",
-  "bb90ac3b2f3a72d5": "The host refused to cancel auto-merge. Refresh and try again.",
-  "9c28753c777c37b7": "{count, plural, one {Auto-merge {count} {term, select, mr {merge request} cr {change request} other {pull request}}?} other {Auto-merge {count} {term, select, mr {merge requests} cr {change requests} other {pull requests}}?}}",
-  "a86b49982e18784d": "Merge #{number} and its unmerged layers below into {base} using {method} once every one of them meets the requirements on {host}. This may happen immediately.",
-  "b1afda5c964deee4": [
-    "Auto-merge stack (",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ")"
-  ],
-  "33d18dda74f6d7b3": "Cancel stack auto-merge",
-  "012c67c7f1a99e33": "Auto-merge stack",
-  "4a18481bea4b4ad5": "New device signed in to {environmentLabel}",
-  "4144ab6aa487528a": "{device} connected through {product}. Not you? Review it.",
-  "a10cfdb27152c757": "{count, plural, one {{count} device} other {{count} devices}} connected through {product}. Not you? Review them.",
-  "e0856d6a402ad821": "{organization}'s policy does not allow project worktree layout commands.",
-  "206811f6f441bfc7": "This project sets up worktrees with its own command, which nobody has approved as it is written now. This connection cannot approve it: approve it from a client that can use the terminal.",
-  "b8087c9a70c26da9": "Could not approve the worktree layout command.",
-  "49eda70cfd56e621": "Runs when a worktree thread starts, and when its folder is restored",
-  "188ccaa1199f5611": "Runs when a thread's worktree is removed",
-  "7e8476e7306acabe": "Let this project run its worktree commands?",
-  "8e11914556fd8b13": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " sets up worktree threads with its own commands from ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "t3.json"
-    },
-    ". They run on this environment's machine with your permissions, outside any agent sandbox. You are asked again whenever their text changes."
-  ],
-  "46807acd02a4ff72": "Approve and continue",
-  "a9cb97fca6a6576b": "Create command",
-  "90f45a354884ccdd": "Remove command",
-  "78e308ada516928b": "Could not approve the command",
-  "a0c772d32a233da6": "Could not revoke the approval",
-  "0cdc8cdbed3e5eae": "Worktree layout",
-  "c17b25519e2b194e": "Could not load the worktree layout commands",
-  "5ccd5614c65f8d1f": "Revoke approval of the {kind} command",
-  "80c3794a5fa12f3a": "Approve the {kind} command",
-  "f206891e124c77b0": [
-    "This project's ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "t3.json"
-    },
-    " sets up worktree threads with its own commands. They run on this environment's machine with your permissions, and only as approved here: a command whose text changes needs approval again."
-  ],
-  "f6a91589456cca50": "Approved",
-  "c92657bb7f2293ff": "Needs approval",
-  "f1e5c1be1ac92361": "Approve",
-  "fcb5f3c4d4753326": "This connection cannot approve commands. Use a client that can use the terminal.",
-  "7150557773b3818b": "Queued",
-  "efbeb3993ee2c3f5": "Queued for {pool}",
-  "0398ca6c1d24b92d": "queued, next in line",
-  "0af6d5ffd5166214": "{count, plural, one {queued, {count} ahead} other {queued, {count} ahead}}",
-  "49be26a27dcb30e5": "queued",
-  "4e96712d839ccbff": "{who} said {choice}",
-  "19097cfb8f5a79cf": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " said",
-    " ",
-    {
-      "t": "span",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "k": "_gt_value_3",
-        "v": "v"
-      }
-    },
-    "."
-  ],
-  "e7bbf693910057bf": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " said",
-    " ",
-    {
-      "t": "span",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "k": "_gt_value_3",
-        "v": "v"
-      }
-    },
-    ": ",
-    {
-      "i": 4,
-      "k": "_gt_value_4",
-      "v": "v"
-    }
-  ],
-  "3759768c5d342c22": [
-    "answered",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "e114d37b32ab0dc7": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " needs a reason."
-  ],
-  "91aadfc843c600de": "Verify Google account",
-  "201490988858b511": "withdrawn by {by}",
-  "99451a5d2d40440f": "Withdrawn by {by}.",
-  "3ee30a50b70fffab": "Withdrawn by {by}: {reason}",
-  "92e129bf413a1220": "withdrawn",
-  "800966eb58181745": "Checking which languages the model supports…",
-  "410dded6e21c280d": "Stash is full",
-  "1af8d12ac21cb183": "The stash holds {max} prompts. Restore or delete one to make room; the composer was left as-is.",
-  "381ceed77cb8b2b3": "Stop {name}",
-  "5b9fda36b610d25c": "Stop",
-  "1d372f6d555dde3c": "Stop all devices",
-  "06d3fe3e6b255d15": [
-    "+",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " more"
-  ],
-  "f1b18820c0ab93ac": [
-    "+",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " more in Linked items"
-  ],
   "717c1c47a852a1a5": "Pause narration",
   "0eceb5780908eb6c": "Read aloud",
   "3ee98da81538c6de": "Could not play narration.",
@@ -13411,6 +13227,7 @@
   "8ecce321b138f497": "For 1 hour",
   "ade891d044b9530c": "Until tomorrow",
   "c49a17fe2c9e1346": "Dismiss notice",
+  "cf52a36d7e3addbc": "Dismiss notice",
   "da7d4dbce803bc20": "Move {name}",
   "84907d3f205da004": "Choose what the thread details card shows. On the card, right-click for this list or drag an item to move it.",
   "643c4b50feadc874": "Worktree: {path} ({branch})",
@@ -13473,5 +13290,14 @@
   "9a0d4e2bbb72187d": "To pick up a block, press Space or Enter. Use the arrow keys to move it, Space or Enter to drop it, and Escape to cancel.",
   "e4ed2fe1630d8098": "{item} is over {target}.",
   "b0fd34adb523d69c": "Dropped {item} at {target}.",
-  "f8dbc1bf18416476": "{item} is back in its place."
+  "f8dbc1bf18416476": "{item} is back in its place.",
+  "4a791f69eb18bcd7": "This thread was moved here over a limited link",
+  "50f243621ea03356": "Its agent can change only what {origin} started here and cannot use this machine's links, until you make it a normal thread.",
+  "c9df28d0ed60a48e": "Could not make it a normal thread",
+  "028a5f6cf861a4da": "Make it a normal thread",
+  "ebf7cdb4da8f6c59": "No project is available on this machine.",
+  "38785e57e9d383b9": "Add project and move",
+  "47d674b1232b75b5": "{count, plural, =1 {Searched pull requests} other {Searched pull requests {count} times}}",
+  "bd9130b2a7ca2500": "{count, plural, =1 {Tried to search pull requests} other {Tried to search pull requests {count} times}}",
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Searching pull requests} completed {Searched pull requests} failed {Failed to search pull requests} declined {Declined to search pull requests} stopped {Stopped searching pull requests} other {Searching pull requests}}"
 }

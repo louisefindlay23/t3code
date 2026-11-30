@@ -10,7 +10,7 @@ import {
   type ShownOrder,
 } from "@t3tools/client-runtime/state/thread-search";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
-import { AuthOrchestrationOperateScope, THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts";
+import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts";
 import {
   foldSearchQuery,
   PALETTE_MESSAGE_LIMIT,
@@ -55,9 +55,9 @@ import {
 import { useThreadSearch } from "../../state/queries";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
-import { threadCanArchive } from "../home/threadArchive";
-import { useEnvironmentScope } from "../../state/session";
-import { useHasThreadMoveTarget } from "../../state/threadMove";
+import { useCanMoveThreads } from "../../state/threadHandoff";
+import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { serverEnvironment } from "../../state/server";
@@ -297,12 +297,7 @@ export function CommandPalette(props: {
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
-  const canOperateActiveThread = useEnvironmentScope(
-    activeThreadRef?.environmentId ?? null,
-    AuthOrchestrationOperateScope,
-  );
-  const hasMoveTarget = useHasThreadMoveTarget(activeThreadRef?.environmentId ?? null);
-  const canMoveThread = canOperateActiveThread && hasMoveTarget;
+  const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const contentMatchByKey = new Map(
     search.matches
       .filter((match) => match.source === "user" || match.source === "assistant")
@@ -433,13 +428,18 @@ export function CommandPalette(props: {
           run: () => navigation.navigate("ThreadGuestShare", activeThreadRef),
         });
       }
-      if (canMoveThread && (activeThread === null || threadCanArchive(activeThread.runtime))) {
+      if (
+        canMoveThreads &&
+        activeThread != null &&
+        threadCanStartHandoff(activeThread.handoff) &&
+        threadRuntimeCanArchive(activeThread.runtime)
+      ) {
         actions.push({
-          key: "moveThread",
+          key: "continueElsewhere",
           kind: "action",
-          title: gt("Move to another machine…"),
-          searchTerms: ["move", "machine", "environment", "transfer", "handoff"],
-          run: () => navigation.navigate("ThreadMove", activeThreadRef),
+          title: gt("Continue on another machine"),
+          searchTerms: ["continue", "move", "hand off", "handoff", "machine", "environment"],
+          run: () => navigation.navigate("ThreadHandoff", activeThreadRef),
         });
       }
     }
@@ -518,7 +518,7 @@ export function CommandPalette(props: {
     environments.length,
     canTriage,
     canShareWithGuest,
-    canMoveThread,
+    canMoveThreads,
     navigation,
     projects,
     sidebarOrderedProjects,

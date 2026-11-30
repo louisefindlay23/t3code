@@ -38,7 +38,6 @@ function recordEffect(action: string) {
 vi.mock("../commandPaletteBus", () => ({ openCommandPalette: vi.fn() }));
 vi.mock("../components/CustomSnoozeDialog", () => ({ requestCustomSnooze: vi.fn() }));
 vi.mock("../components/MoveThreadDialog", () => ({ openMoveThread: vi.fn() }));
-vi.mock("../state/threadMove", () => ({ threadMoveTargetsAtom: () => "move-targets" }));
 vi.mock("../rpc/atomRegistry", () => ({ appAtomRegistry: { get: () => [] } }));
 vi.mock("react", () => ({
   useCallback: (callback: unknown) => callback,
@@ -67,6 +66,10 @@ vi.mock("../state/entities", () => ({
     latestRun: state.latestRun,
   }),
   useProjects: () => [{ id: "project", environmentId: "secondary" }],
+}));
+vi.mock("../state/threadHandoff", () => ({
+  openThreadHandoffDialog: () => {},
+  readCanMoveThreads: () => false,
 }));
 vi.mock("../state/environments", () => ({ usePrimaryEnvironmentId: () => "primary" }));
 vi.mock("../state/threads", () => ({ threadEnvironment: { updateMetadata: "metadata" } }));

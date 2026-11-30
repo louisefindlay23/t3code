@@ -34,11 +34,9 @@ export function moveThreadAfterClone(
     if (project.environmentId === thread.environmentId) {
       void moveThreadToProject(thread, project.projectId);
     } else if (rootNavigationRef.isReady()) {
-      rootNavigationRef.navigate("ThreadMove", {
+      rootNavigationRef.navigate("ThreadHandoff", {
         environmentId: thread.environmentId,
         threadId: thread.id,
-        targetEnvironmentId: project.environmentId,
-        projectId: project.projectId,
       });
     }
   });

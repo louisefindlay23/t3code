@@ -7,10 +7,10 @@ import {
 import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
-import { openMoveThread } from "../components/MoveThreadDialog";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { openThreadHandoffDialog } from "../state/threadHandoff";
 import { threadEnvironment } from "../state/threads";
 import { waitForClone } from "./addProjectToMachine";
 
@@ -19,17 +19,13 @@ interface AddedProject {
   readonly id: ProjectId;
 }
 
-/** A project on another machine takes the thread through the move-to-machine dialog. */
+/** A project on another machine takes the thread through the continue-on-another-machine dialog. */
 export async function moveThreadToAddedProject(
   threadRef: ScopedThreadRef,
   project: AddedProject,
 ): Promise<void> {
   if (project.environmentId !== threadRef.environmentId) {
-    openMoveThread({
-      threadRef,
-      targetEnvironmentId: project.environmentId,
-      projectId: project.id,
-    });
+    openThreadHandoffDialog(threadRef);
     return;
   }
   const result = await runAtomCommand(

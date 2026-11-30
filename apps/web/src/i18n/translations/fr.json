@@ -514,7 +514,7 @@
   "f5bf314f4bd18441": "Cet appareil attend une approbation sur l’hôte.",
   "94c2caab0a9d17a6": "L’environnement n’a pas pu autoriser la connexion.",
   "d084f7f88e5bf041": "{host} a été figé pendant {seconds} s",
-  "ca97b6934f016952": "Son processeur est surchargé (charge {load} sur {cpuCount} cœurs).",
+  "08b9f06856f3c309": "Son processeur est surchargé (charge {load} sur {cpuCount, plural, one {{cpuCount} cœur} other {{cpuCount} cœurs}}).",
   "93e37fedae7eaa5b": "T3 Code sur {host} était trop occupé pour répondre.",
   "5c5941732d5dfac6": "Les informations d’appairage ne sont pas valides.",
   "b8ca23ad7dda376e": "Cette adresse mène à {host}, une autre machine. Ajoutez-la plutôt comme environnement distinct.",
@@ -1885,7 +1885,6 @@
   "2eb493c9e7a5fe9a": "Associer une pull request au fil",
   "abbbacfec60327d7": "Afficher les éléments associés",
   "67f5b13c3c7bcd40": "Partager avec un invité",
-  "e1a4d76b436f0a6d": "Déplacer le fil vers {machine}…",
   "f2f55891dfec0f40": "Arrêtez le fil avant de le déplacer.",
   "82da5b8b340217ac": "Redémarrer la session de l’agent",
   "963d099509eabcd6": "La session de l’agent va redémarrer",
@@ -2326,66 +2325,8 @@
     "."
   ],
   "d71a78d5a0b8045d": "Obtenir de l’aide",
-  "b4f34d34a929a521": "Impossible de lire le fil.",
-  "9dc24b3101a84fa3": "cette machine",
-  "5532093308617570": "l’autre machine",
-  "af227160f4ea1d2a": "Impossible de déplacer le fil.",
-  "6ba4cfbd0c498161": "Déplacé vers {machine}",
-  "5bd43a2a2b5d880b": "Le fil d’origine n’a pas pu être archivé",
-  "57e3105bb5c1327e": "Archivez-le sur {machine} pour ne pas travailler dans les deux.",
-  "238ef13d10f080f7": "Projet sur {machine}",
   "f89e7d09933131ce": "Sélectionnez un projet",
-  "1d7d49af679074e0": "Ajouter le projet à {machine}",
-  "3b959d4d38e37b76": "{count, plural, one {{count} message plus ancien reste en arrière pour que l’historique déplacé ne dépasse pas 1 Mo.} other {{count} messages plus anciens restent en arrière pour que l’historique déplacé ne dépasse pas 1 Mo.}}",
-  "63739f23d55fa6a9": "Déplacement…",
-  "684c0370f07f4169": "Déplacer",
-  "e613c82bfecf6a74": "{branch} sera poussée avant le déplacement, afin que le nouveau fil continue dessus.",
-  "c0a03023adb8f846": "Le nouveau fil continue sur {branch}, récupérée depuis son dépôt distant.",
-  "550ec0e63530052e": "{count, plural, one {{count} commit non poussé sera poussé avant le déplacement.} other {{count} commits non poussés seront poussés avant le déplacement.}}",
-  "e26ee42bdb32b379": "{count, plural, one {{count} fichier non commité sera commité et poussé avant le déplacement.} other {{count} fichiers non commités seront commités et poussés avant le déplacement.}}",
-  "7767027ae49ce4ea": [
-    "Déplacer le fil vers ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "1c6227ffe39445e0": [
-    "Le fil continue sur ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " avec sa conversation. L’original est archivé sur ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    " ; désarchivez-le pour le récupérer."
-  ],
-  "f4769e41b04c86ed": "Lecture du fil…",
-  "6c8a9398e96a5885": "Cette machine n’est plus connectée, ou cette connexion ne peut pas y démarrer de fils.",
   "80d58a3fd4e4212a": "Projet",
-  "0ee725c0c98825c1": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " n’a pas encore ce projet."
-  ],
-  "609fc7e2021ac799": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " n’a aucun projet vers lequel déplacer le fil."
-  ],
-  "b3baf8862c5b9280": "Ce fil ne travaille pas sur une branche Git, le nouveau fil démarre donc dans le dossier du projet.",
   "b9e49ec03efc8383": "Aucun fil actif",
   "fc7b51a6f2a86236": "Choisissez un fil pour continuer",
   "7543807a82fa9ccd": "Sélectionnez un fil existant ou créez-en un pour commencer.",
@@ -2958,11 +2899,11 @@
   "6dd1f458bcd6a2ea": "Régénération…",
   "de30fdae5b3fea98": "Régénérer le titre",
   "dffd2e20f7ff5aa1": "Marquer comme non lu",
+  "d709a32da2c8bdac": "Continuer sur une autre machine…",
   "3364346f40934e88": "Afficher tous les projets",
   "666f3ac177c116b6": "Filtrer par {project}",
   "1385e2d8bd696370": "Transformer en projet",
   "f83a8e1234105a07": "Déplacer vers un projet",
-  "7242cc8061096bc4": "Déplacer vers un environnement",
   "fcf482cda9bf739f": "Comportement de la clôture automatique",
   "39eb35d54cacd314": "Suivre les paramètres",
   "65e3725b1c46b314": "Jamais",
@@ -4377,6 +4318,7 @@
   ],
   "02d9667ff2c8e0b8": "Ticket {key} : {title}",
   "4276743ee60a3c62": "{count, plural, one {{count} commentaire} other {{count} commentaires}}",
+  "ebbd5bb8cf5fcaf3": "Assignés : {names}",
   "42f634397f3960aa": "Afficher dans les détails du fil",
   "e3738ef0423ddfe7": "Rétablir la valeur par défaut",
   "ae10d34e11064fec": "Gestion de versions",
@@ -4455,6 +4397,33 @@
   "f67b82db6ff66321": "Résultat précédent",
   "bac07cd397c7d1a8": "Résultat suivant",
   "add695e6e4871706": "Fermer la recherche",
+  "4c31fb11f7b5721e": "Déplacement vers {machine}",
+  "73a8d7a040b51158": "Se poursuit sur {machine}",
+  "8f46ca44db8b107b": "Déplacement vers {machine} à la fin de ce tour",
+  "b3da0064b6c4d977": "Envoyer un message le garde ici.",
+  "cc93bcdd28a2223e": "Impossible d’annuler le déplacement",
+  "00de64d19d985ed3": "Le garder ici",
+  "e7ba3939542e8ee1": "Déplacement vers {machine}…",
+  "c3f86e567586e075": "Ce fil se poursuit sur {machine}",
+  "6de54bd779ddbea2": "Cette copie est en lecture seule.",
+  "0cb6363ad389e8e3": "{machine} (pas encore liée)",
+  "8a86ede7e9633733": "Cette machine n’est pas encore liée à {machine}. Le déplacement du fil les lie d’abord, avec un code que cet appareil crée là-bas. Choisissez ce que les agents d’ici peuvent y faire.",
+  "8d565e4ae2a09706": "Lier et déplacer",
+  "26aeccb614ec69f1": "Accepté",
+  "71b73be0c5a65a98": "Accepté pour {machine}",
+  "7f7f6116f1c8f3a9": "Fermé",
+  "b06ef4b2859a190c": "Déplacer ce fil",
+  "d390f18edf064da1": "Le fil n’a pas pu être déplacé.",
+  "f857fb59247dda45": "Déplacer ce fil vers une autre machine ?",
+  "6b2743e5e1d65c18": "Seule une personne autorisée à exécuter des agents sur cette machine peut le déplacer ou refuser.",
+  "3f20afb36f9e7ad5": "Interrogation des machines liées…",
+  "599ad83173ef7607": "Déplacer",
+  "1ad453f8658db1fe": "Il se déplace avec sa conversation et son code, modifications non validées comprises. Cette copie passe en lecture seule.",
+  "b5ff56c423bb517c": "Fil déplacé",
+  "df81ee52b275f2cb": "Fil déplacé depuis",
+  "fa7716793d9cd5e6": "depuis une autre machine",
+  "6ef05430a4278089": "Ouvrir sur {machine}",
+  "7417d72c5c18c78f": "Impossible de déplacer vers {machine}",
   "ac6f0547a17af482": "en cours",
   "ff6a691011a6c521": "en échec",
   "dcc2eb7f42d0ac64": "arrêtée",
@@ -4875,6 +4844,15 @@
   "9eb2900e080885a9": "Autres modèles",
   "692ab6310c81b85f": "Choisir un modèle",
   "fe8ed6127f1d8a28": "Réessayer",
+  "0d99aa07d84da48f": "Impossible de déplacer le fil vers {machine}",
+  "16f8dc3158c3bb13": "Cette machine n’a aucune machine associée.",
+  "d5d1c6fe8ec7b980": "Associez-en une dans les Paramètres",
+  "b7e27e07d1d142cc": "Machine sur laquelle continuer",
+  "24b1927fc2e8a7a9": "Déplacer le fil",
+  "b86bf0a7bb25c28a": "Déplacer vers {machine}",
+  "5c22704c8f35eb62": "Continuer sur une autre machine",
+  "f174b5d3c91658f9": "Le fil est déplacé avec sa conversation et son code, y compris les commits non poussés et les modifications non commitées. Cette copie passe en lecture seule.",
+  "619892264737e0aa": "Interrogation des machines associées…",
   "b587aeb10f238d17": "Télécharger le modèle",
   "c89e52c7e756475e": "Téléchargement réservé à un administrateur",
   "0ce52f02e2622a13": [
@@ -11672,6 +11650,7 @@
   "d4d21ada26ceeb4e": "Utiliser le thème {label}, actuellement actif",
   "1ad8f0ea72e46432": "Utiliser le thème {label}",
   "8ef2b7c62fc504fa": "Dupliquer {label}",
+  "e5096c7976a98844": "Copie de {label}",
   "885721ab59f2647b": "Exporter {label}",
   "161ae90f23219c76": "Supprimer des thèmes de {collectionLabel}",
   "0a539f726e6982d3": "Supprimer {label}",
@@ -13140,169 +13119,6 @@
   "13cde8ccf0b735c9": "Déplacez-le vers le nouveau projet une fois le projet prêt.",
   "7bbe4d815b395d6f": "Le fil sera déplacé une fois prêt",
   "9b813bb618d8ec11": "Il sera déplacé vers le nouveau projet une fois le clonage terminé.",
-  "99d51127f573296b": "Autre compte",
-  "8ec2c57414669b79": "Connectez un second espace de travail ou utilisateur {tracker}.",
-  "99963c0142e17f00": "Pour le nouveau compte {tracker}.",
-  "6d8e4ebc889bace9": "Ajouter un compte",
-  "8a883c4fbc127b68": "Activation de la fusion automatique de la pile...",
-  "5fb2a26ae31e8983": "Impossible d’activer la fusion automatique de la pile",
-  "986d0dcbf4dd0098": "Fusion automatique de la pile activée",
-  "f3ed1f63c8a3eef2": "{host} fusionnera la pile jusqu’à #{number} dès que ses conditions seront remplies.",
-  "bd536a0a1754f6cb": "Impossible d’annuler la fusion automatique de la pile",
-  "bb90ac3b2f3a72d5": "L’hôte a refusé d’annuler la fusion automatique. Actualisez et réessayez.",
-  "9c28753c777c37b7": "{count, plural, one {Fusionner automatiquement {count} {term, select, mr {merge request} cr {demande de modification} other {pull request}} ?} other {Fusionner automatiquement {count} {term, select, mr {merge requests} cr {demandes de modification} other {pull requests}} ?}}",
-  "a86b49982e18784d": "Fusionner #{number} et ses couches non fusionnées inférieures dans {base} avec {method} dès que chacune remplit les conditions de {host}. Cela peut se produire immédiatement.",
-  "b1afda5c964deee4": [
-    "Fusion automatique de la pile (",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ")"
-  ],
-  "33d18dda74f6d7b3": "Annuler la fusion automatique de la pile",
-  "012c67c7f1a99e33": "Fusion automatique de la pile",
-  "4a18481bea4b4ad5": "Nouvel appareil connecté à {environmentLabel}",
-  "4144ab6aa487528a": "{device} s’est connecté via {product}. Ce n’était pas vous ? Vérifiez-le.",
-  "a10cfdb27152c757": "{count, plural, one {{count} appareil s’est connecté} other {{count} appareils se sont connectés}} via {product}. Ce n’était pas vous ? Vérifiez-les.",
-  "e0856d6a402ad821": "La politique de {organization} n’autorise pas les commandes de disposition des worktrees des projets.",
-  "206811f6f441bfc7": "Ce projet prépare ses worktrees avec sa propre commande, que personne n’a approuvée telle qu’elle est écrite actuellement. Cette connexion ne peut pas l’approuver : approuvez-la depuis un client qui peut utiliser le terminal.",
-  "b8087c9a70c26da9": "Impossible d’approuver la commande de disposition des worktrees.",
-  "49eda70cfd56e621": "S’exécute au démarrage d’un fil dans un worktree et à la restauration de son dossier",
-  "188ccaa1199f5611": "S’exécute à la suppression du worktree d’un fil",
-  "7e8476e7306acabe": "Autoriser ce projet à exécuter ses commandes de worktree ?",
-  "8e11914556fd8b13": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " prépare les fils en worktree avec ses propres commandes issues de ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "t3.json"
-    },
-    ". Elles s’exécutent sur la machine de cet environnement avec vos autorisations, hors de tout bac à sable d’agent. La question vous sera reposée chaque fois que leur texte changera."
-  ],
-  "46807acd02a4ff72": "Approuver et continuer",
-  "a9cb97fca6a6576b": "Commande de création",
-  "90f45a354884ccdd": "Commande de suppression",
-  "78e308ada516928b": "Impossible d’approuver la commande",
-  "a0c772d32a233da6": "Impossible de révoquer l’approbation",
-  "0cdc8cdbed3e5eae": "Disposition des worktrees",
-  "c17b25519e2b194e": "Impossible de charger les commandes de disposition des worktrees",
-  "5ccd5614c65f8d1f": "Révoquer l’approbation de la commande {kind}",
-  "80c3794a5fa12f3a": "Approuver la commande {kind}",
-  "f206891e124c77b0": [
-    "Le ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "t3.json"
-    },
-    " de ce projet prépare les fils en worktree avec ses propres commandes. Elles s’exécutent sur la machine de cet environnement avec vos autorisations, et uniquement telles qu’approuvées ici : une commande dont le texte change doit être approuvée de nouveau."
-  ],
-  "f6a91589456cca50": "Approuvée",
-  "c92657bb7f2293ff": "Approbation requise",
-  "f1e5c1be1ac92361": "Approuver",
-  "fcb5f3c4d4753326": "Cette connexion ne peut pas approuver de commandes. Utilisez un client qui peut utiliser le terminal.",
-  "7150557773b3818b": "En file d’attente",
-  "efbeb3993ee2c3f5": "En attente de {pool}",
-  "0398ca6c1d24b92d": "en attente, le prochain",
-  "0af6d5ffd5166214": "{count, plural, one {en attente, {count} devant} other {en attente, {count} devant}}",
-  "49be26a27dcb30e5": "en attente",
-  "4e96712d839ccbff": "{who} a répondu {choice}",
-  "19097cfb8f5a79cf": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " a répondu",
-    " ",
-    {
-      "t": "span",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "k": "_gt_value_3",
-        "v": "v"
-      }
-    },
-    "."
-  ],
-  "e7bbf693910057bf": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " a répondu",
-    " ",
-    {
-      "t": "span",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "k": "_gt_value_3",
-        "v": "v"
-      }
-    },
-    ": ",
-    {
-      "i": 4,
-      "k": "_gt_value_4",
-      "v": "v"
-    }
-  ],
-  "3759768c5d342c22": [
-    "répondue",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "e114d37b32ab0dc7": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " nécessite une raison."
-  ],
-  "91aadfc843c600de": "Vérifier le compte Google",
-  "201490988858b511": "retirée par {by}",
-  "99451a5d2d40440f": "Retirée par {by}.",
-  "3ee30a50b70fffab": "Retirée par {by} : {reason}",
-  "92e129bf413a1220": "retirée",
-  "800966eb58181745": "Vérification des langues prises en charge par le modèle…",
-  "410dded6e21c280d": "La réserve est pleine",
-  "1af8d12ac21cb183": "La réserve contient {max} prompts. Restaurez-en ou supprimez-en un pour faire de la place ; la zone de saisie a été laissée telle quelle.",
-  "381ceed77cb8b2b3": "Arrêter {name}",
-  "5b9fda36b610d25c": "Arrêter",
-  "1d372f6d555dde3c": "Arrêter tous les appareils",
-  "06d3fe3e6b255d15": [
-    "+",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " de plus"
-  ],
-  "f1b18820c0ab93ac": [
-    "+",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " de plus dans Éléments associés"
-  ],
   "717c1c47a852a1a5": "Mettre la narration en pause",
   "0eceb5780908eb6c": "Lire à voix haute",
   "3ee98da81538c6de": "Impossible de lire la narration.",
@@ -13403,6 +13219,7 @@
   "8ecce321b138f497": "Pendant 1 heure",
   "ade891d044b9530c": "Jusqu’à demain",
   "c49a17fe2c9e1346": "Masquer l’avis",
+  "cf52a36d7e3addbc": "Masquer l’avis",
   "da7d4dbce803bc20": "Déplacer {name}",
   "84907d3f205da004": "Choisissez ce qu’affiche la carte des détails du fil. Sur la carte, faites un clic droit pour cette liste ou faites glisser un élément pour le déplacer.",
   "643c4b50feadc874": "Worktree : {path} ({branch})",
@@ -13465,5 +13282,14 @@
   "9a0d4e2bbb72187d": "Pour saisir un bloc, appuie sur Espace ou Entrée. Déplace-le avec les flèches, dépose-le avec Espace ou Entrée, et annule avec Échap.",
   "e4ed2fe1630d8098": "{item} est au-dessus de {target}.",
   "b0fd34adb523d69c": "{item} déposé sur {target}.",
-  "f8dbc1bf18416476": "{item} est revenu à sa place."
+  "f8dbc1bf18416476": "{item} est revenu à sa place.",
+  "4a791f69eb18bcd7": "Ce fil a été déplacé ici via un lien limité",
+  "50f243621ea03356": "Son agent ne peut modifier que ce que {origin} a lancé ici et ne peut pas utiliser les liens de cette machine tant que vous n’en faites pas un fil normal.",
+  "c9df28d0ed60a48e": "Impossible d’en faire un fil normal",
+  "028a5f6cf861a4da": "En faire un fil normal",
+  "ebf7cdb4da8f6c59": "Aucun projet n’est disponible sur cette machine.",
+  "38785e57e9d383b9": "Ajouter le projet et déplacer",
+  "47d674b1232b75b5": "{count, plural, =1 {Pull requests recherchées} other {Recherche de pull requests effectuée {count} fois}}",
+  "bd9130b2a7ca2500": "{count, plural, =1 {Tentative de recherche de pull requests} other {{count} tentatives de recherche de pull requests}}",
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Recherche de pull requests} completed {Pull requests recherchées} failed {Échec de la recherche de pull requests} declined {Recherche de pull requests refusée} stopped {Recherche de pull requests arrêtée} other {Recherche de pull requests}}"
 }

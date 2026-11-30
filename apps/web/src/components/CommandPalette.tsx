@@ -130,7 +130,7 @@ import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { threadEnvironment } from "../state/threads";
-import { threadMove, threadMoveTargetsAtom } from "../state/threadMove";
+import { canMoveThreadsAtom, openThreadHandoffDialog } from "../state/threadHandoff";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -191,6 +191,7 @@ import {
 import { getLatestThreadForProject, sortThreads } from "@t3tools/client-runtime/state/thread-sort";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import {
   cn,
   getLocalFileManagerName,
@@ -282,7 +283,6 @@ import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { moveThreadAfterClone, moveThreadToAddedProject } from "../lib/moveThreadToAddedProject";
-import { openMoveThread } from "./MoveThreadDialog";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { openUseInAnotherApp } from "./mcp/UseInAnotherAppDialog";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
@@ -542,11 +542,8 @@ function OpenCommandPaletteDialog(props: {
   const canShareActiveThreadWithGuest = useAtomValue(
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
   );
-  const activeThreadMoveTargets = useAtomValue(
-    threadMoveTargetsAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
-  );
   const canMoveActiveThread = useAtomValue(
-    threadMove.completePermissionAtom(activeThread?.environmentId ?? null),
+    canMoveThreadsAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
   );
   const activeThreadReferenceCopyTarget =
     referenceThreadRef === null || (pathname === "/pull-requests" && !openPanelPullRequestUrl)
@@ -1680,24 +1677,30 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  if (activeThread !== null && canMoveActiveThread) {
+  if (activeThread !== null && canMoveActiveThread && threadCanStartHandoff(activeThread.handoff)) {
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
-    // Export refuses a running thread.
+    // A move waits for nothing: the server refuses one while a turn runs.
     const running = !threadRuntimeCanArchive(activeThread.runtime);
-    for (const target of activeThreadMoveTargets) {
-      actionItems.push({
-        kind: "action",
-        value: `action:move-thread:${target.environmentId}`,
-        searchTerms: ["move", "transfer", "machine", "environment", "handoff", target.label],
-        title: gt("Move thread to {machine}…", { machine: target.label }),
-        ...(running ? { description: gt("Stop the thread before moving it.") } : {}),
-        disabled: running,
-        icon: <ArrowRightLeftIcon className={ITEM_ICON_CLASS} />,
-        run: async () => {
-          openMoveThread({ threadRef, targetEnvironmentId: target.environmentId });
-        },
-      });
-    }
+    actionItems.push({
+      kind: "action",
+      value: "action:continue-on-another-machine",
+      searchTerms: [
+        "continue",
+        "move",
+        "transfer",
+        "machine",
+        "environment",
+        "handoff",
+        "hand off",
+      ],
+      title: gt("Continue on another machine…"),
+      ...(running ? { description: gt("Stop the thread before moving it.") } : {}),
+      disabled: running,
+      icon: <ArrowRightLeftIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        openThreadHandoffDialog(threadRef);
+      },
+    });
   }
 
   if (activeThread !== null) {

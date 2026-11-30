@@ -11,8 +11,6 @@ export type ThreadActionMenuId =
   | "turn-into-project"
   | "move-project"
   | `move-project:${string}`
-  | "move"
-  | `move:${string}`
   | "move-project-add"
   | "project-settings"
   | "pin"
@@ -29,6 +27,7 @@ export type ThreadActionMenuId =
   | "regenerate-title"
   | "mark-unread"
   | "share-guest"
+  | "continue-elsewhere"
   | "copy"
   | "copy-path"
   | "copy-branch"
@@ -130,13 +129,13 @@ export interface ThreadActionMenuState {
   readonly snoozePresets: ReadonlyArray<SnoozePreset>;
   /** Guest links need their own grant, so the caller checks it instead of `canOperate`. */
   readonly canShareWithGuest?: boolean;
+  /** The thread's machine offers links, this client may move threads, and no move is under way. */
+  readonly canContinueElsewhere?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
   /** Other projects in this environment. The server only moves idle top-level threads. */
   readonly moveProjectTargets?: ReadonlyArray<{ readonly id: string; readonly label: string }>;
   readonly canMoveProject?: boolean;
-  /** Other connected machines the thread can move to; the item is left out when empty. */
-  readonly moveTargets?: ReadonlyArray<{ readonly environmentId: string; readonly label: string }>;
 }
 
 /** Local navigation, read markers, and copying remain available to read-only clients. */
@@ -259,6 +258,17 @@ export function buildThreadActionMenuItems(
     ...(state.canShareWithGuest
       ? [{ id: "share-guest" as const, label: resolve(msg("Share with guest")), icon: "user-plus" }]
       : []),
+    ...(state.canContinueElsewhere
+      ? [
+          {
+            id: "continue-elsewhere" as const,
+            label: resolve(msg("Continue on another machine…")),
+            icon: "monitor-up",
+            // A move waits for nothing: the server refuses one while a turn runs.
+            disabled: state.isRunning,
+          },
+        ]
+      : []),
     ...(state.projectFilter
       ? [
           {
@@ -294,23 +304,6 @@ export function buildThreadActionMenuItems(
               })),
               { id: "move-project-add" as const, label: resolve(msg("Add project…")) },
             ],
-          },
-        ]
-      : []),
-    ...(state.moveTargets && state.moveTargets.length > 0
-      ? [
-          {
-            id: "move" as const,
-            label: resolve(
-              msg("Move to Environment", { $context: "submenu of machines to move the thread to" }),
-            ),
-            icon: "arrow-right-left",
-            // Export refuses a running thread, same as archive.
-            disabled: state.isRunning,
-            children: state.moveTargets.map((target) => ({
-              id: `move:${target.environmentId}` as const,
-              label: target.label,
-            })),
           },
         ]
       : []),
