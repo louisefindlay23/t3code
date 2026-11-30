@@ -252,7 +252,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         };
       }),
   ),
-  t3_thread_import: McpToolAccess.startsThreads(
+  t3_thread_move_import: McpToolAccess.startsThreads(
     () => ({}),
     (input, modes) =>
       Effect.gen(function* () {

@@ -234,6 +234,8 @@ const serveBox = (
       VcsProcess.layer,
     ).pipe(
       Layer.provide(NodeCrypto.layer),
+      // The fork's thread management reads projects; the box's moves never touch them.
+      Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
       // Not merged out: uploads are signed, stored and read with the served peer's own.
       Layer.provide(
         ServerSecretStore.layer.pipe(
@@ -297,6 +299,7 @@ const makeLaptop = (
   Effect.gen(function* () {
     const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
     const core = yield* layerOrchestration("laptop", laptopRepo, captured, holdTurn).pipe(
+      Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
       Layer.provideMerge(
         ServerSecretStore.layer.pipe(
           Layer.provideMerge(

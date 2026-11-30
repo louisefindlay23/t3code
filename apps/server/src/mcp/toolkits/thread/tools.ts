@@ -221,7 +221,7 @@ const ThreadMoveTool = Tool.make("t3_thread_move", {
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileLinksOff);
 
 /** Called by another environment's `t3_thread_move` over its link; agents here never see it. */
-export const ThreadImportTool = Tool.make("t3_thread_import", {
+export const ThreadImportTool = Tool.make("t3_thread_move_import", {
   ...commandTool,
   description: "Receive a thread another environment is moving here.",
   parameters: Schema.Struct({
