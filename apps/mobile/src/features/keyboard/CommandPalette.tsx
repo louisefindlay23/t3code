@@ -58,6 +58,9 @@ import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
 import { threadCanArchive } from "../home/threadArchive";
 import { useEnvironmentScope } from "../../state/session";
 import { useHasThreadMoveTarget } from "../../state/threadMove";
+import { useCanMoveThreads } from "../../state/threadHandoff";
+import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { serverEnvironment } from "../../state/server";
@@ -303,6 +306,7 @@ export function CommandPalette(props: {
   );
   const hasMoveTarget = useHasThreadMoveTarget(activeThreadRef?.environmentId ?? null);
   const canMoveThread = canOperateActiveThread && hasMoveTarget;
+  const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const contentMatchByKey = new Map(
     search.matches
       .filter((match) => match.source === "user" || match.source === "assistant")
@@ -442,6 +446,20 @@ export function CommandPalette(props: {
           run: () => navigation.navigate("ThreadMove", activeThreadRef),
         });
       }
+      if (
+        canMoveThreads &&
+        activeThread != null &&
+        threadCanStartHandoff(activeThread.handoff) &&
+        threadRuntimeCanArchive(activeThread.runtime)
+      ) {
+        actions.push({
+          key: "continueElsewhere",
+          kind: "action",
+          title: gt("Continue on another machine"),
+          searchTerms: ["continue", "move", "hand off", "handoff", "machine", "environment"],
+          run: () => navigation.navigate("ThreadHandoff", activeThreadRef),
+        });
+      }
     }
     const projectItems: CommandPaletteItem[] = sidebarOrderedProjects
       .filter((project) => project.archivedAt == null)
@@ -519,6 +537,7 @@ export function CommandPalette(props: {
     canTriage,
     canShareWithGuest,
     canMoveThread,
+    canMoveThreads,
     navigation,
     projects,
     sidebarOrderedProjects,

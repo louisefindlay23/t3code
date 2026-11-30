@@ -70,16 +70,18 @@ describe("buildThreadActionMenuItems", () => {
     },
   );
 
-  it("disables archive, turning into a project, and moving while the thread is running", () => {
+  it("disables archive, moving, continuing elsewhere and turning into a project while the thread is running", () => {
     const items = buildThreadActionMenuItems({
       ...baseState,
       isRunning: true,
       canTurnIntoProject: true,
       moveTargets: [{ environmentId: "laptop", label: "Laptop" }],
+        canContinueElsewhere: true,
     });
     expect(items.find((item) => item.id === "archive")?.disabled).toBe(true);
     expect(items.find((item) => item.id === "turn-into-project")?.disabled).toBe(true);
     expect(items.find((item) => item.id === "move")?.disabled).toBe(true);
+    expect(items.find((item) => item.id === "continue-elsewhere")?.disabled).toBe(true);
   });
 
   it("lists one move item per target and leaves it out without targets", () => {
