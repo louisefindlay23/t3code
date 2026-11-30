@@ -65,7 +65,6 @@ import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { copyThreadReference } from "../../lib/copyThreadReference";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { useEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
-import { useHasThreadMoveTarget } from "../../state/threadMove";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import {
   pendingDraftBranchNeedsRefs,
@@ -1069,8 +1068,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const triageOnly =
     !useEnvironmentScopeDenied(thread.environmentId, AuthOrchestrationOperateScope) &&
     !canOperateThread;
-  const hasMoveTarget = useHasThreadMoveTarget(thread.environmentId);
-  const canMoveToEnvironment = canOperateThread && hasMoveTarget;
   const canShareWithGuest = useCanShareWithGuest(thread.environmentId);
   const canContinueElsewhere =
     useCanMoveThreads(thread.environmentId) && threadCanStartHandoff(thread.handoff);
@@ -1248,19 +1245,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             } satisfies MenuAction,
           ]
         : []),
-      ...(canMoveToEnvironment
-        ? [
-            {
-              id: "move-to-environment",
-              title: gt("Move to another machine…"),
-              image: "arrow.right.circle",
-              attributes: { disabled: !threadCanArchive(thread.runtime) },
-            } satisfies MenuAction,
-          ]
-        : []),
     ],
     [
-      canMoveToEnvironment,
       canTurnIntoProject,
       moveTargets,
       gt,
@@ -1451,12 +1437,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       }
       if (nativeEvent.event === "copy-thread-id") {
         copyTextWithHaptic(thread.id, { target: "thread-id" });
-      }
-      if (nativeEvent.event === "move-to-environment") {
-        navigation.navigate("ThreadMove", {
-          environmentId: thread.environmentId,
-          threadId: thread.id,
-        });
       }
       if (nativeEvent.event === "share-guest") {
         navigation.navigate("ThreadGuestShare", {

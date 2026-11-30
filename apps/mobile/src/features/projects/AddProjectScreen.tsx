@@ -815,13 +815,11 @@ function useOpenNewTaskDraft() {
           m(msg("It moves to the new project once the clone finishes.")),
         );
       } else if (moveThread.environmentId !== params.environmentId) {
-        // A project on another machine takes the thread through the move-to-machine sheet.
+        // A project on another machine takes the thread through the continue-on-another-machine sheet.
         navigation.dispatch(
-          StackActions.replace("ThreadMove", {
+          StackActions.replace("ThreadHandoff", {
             environmentId: moveThread.environmentId,
             threadId: moveThread.id,
-            targetEnvironmentId: params.environmentId,
-            projectId: params.projectId,
           }),
         );
         return;

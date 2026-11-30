@@ -11,8 +11,6 @@ export type ThreadActionMenuId =
   | "turn-into-project"
   | "move-project"
   | `move-project:${string}`
-  | "move"
-  | `move:${string}`
   | "move-project-add"
   | "project-settings"
   | "pin"
@@ -138,8 +136,6 @@ export interface ThreadActionMenuState {
   /** Other projects in this environment. The server only moves idle top-level threads. */
   readonly moveProjectTargets?: ReadonlyArray<{ readonly id: string; readonly label: string }>;
   readonly canMoveProject?: boolean;
-  /** Other connected machines the thread can move to; the item is left out when empty. */
-  readonly moveTargets?: ReadonlyArray<{ readonly environmentId: string; readonly label: string }>;
 }
 
 /** Local navigation, read markers, and copying remain available to read-only clients. */
@@ -308,23 +304,6 @@ export function buildThreadActionMenuItems(
               })),
               { id: "move-project-add" as const, label: resolve(msg("Add project…")) },
             ],
-          },
-        ]
-      : []),
-    ...(state.moveTargets && state.moveTargets.length > 0
-      ? [
-          {
-            id: "move" as const,
-            label: resolve(
-              msg("Move to Environment", { $context: "submenu of machines to move the thread to" }),
-            ),
-            icon: "arrow-right-left",
-            // Export refuses a running thread, same as archive.
-            disabled: state.isRunning,
-            children: state.moveTargets.map((target) => ({
-              id: `move:${target.environmentId}` as const,
-              label: target.label,
-            })),
           },
         ]
       : []),
