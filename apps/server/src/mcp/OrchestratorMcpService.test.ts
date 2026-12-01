@@ -2514,7 +2514,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       },
     ];
 
-    const capabilitiesWith = (search?: string) =>
+    const capabilitiesWith = (search?: string, providers = catalog) =>
       Effect.gen(function* () {
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
         return yield* service.capabilities(scope, search === undefined ? {} : { search });
@@ -2540,7 +2540,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                     [opencodeInstanceId]: { hiddenModels: ["oc/m02"], modelOrder: ["oc/m12"] },
                   },
                 }),
-                providerRegistryLayer(catalog),
+                providerRegistryLayer(providers),
                 adapterRegistryLayer([codexInstanceId, opencodeInstanceId]),
                 layerMockProjectService,
                 Layer.mock(SecretRequests.SecretRequests)({}),
@@ -2584,6 +2584,22 @@ describe("OrchestratorMcpService provider resolution", () => {
             },
           ]);
         }),
+    );
+
+    it.effect("lists models for an instance named constructor", () =>
+      Effect.gen(function* () {
+        const named = [
+          {
+            ...catalog[0]!,
+            instanceId: ProviderInstanceId.make("constructor"),
+            models: [model("gpt-6")],
+          },
+        ];
+        assert.deepEqual(
+          listing(yield* capabilitiesWith(undefined, named)).map((entry) => entry.models),
+          [["gpt-6"]],
+        );
+      }),
     );
 
     it.effect("search matches every word and caps each provider's matches", () =>
