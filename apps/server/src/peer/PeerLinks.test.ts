@@ -611,7 +611,9 @@ it.effect("reads one stored link without asking the peer", () =>
       const stored = yield* a.links.get(box.environmentId);
       expect(Option.map(stored, (link) => link.label)).toEqual(Option.some("Box"));
       expect(Option.isNone(yield* a.links.get(laptop.environmentId))).toBe(true);
-      expect(yield* a.links.names).toEqual([{ environmentId: box.environmentId, label: "Box" }]);
+      expect(yield* a.links.names).toEqual([
+        { environmentId: box.environmentId, label: "Box", wakeable: false },
+      ]);
       expect(yield* Ref.get(b.probes)).toBe(0);
 
       // An older answer that lands after a newer one never moves the expiry back.
@@ -624,6 +626,26 @@ it.effect("reads one stored link without asking the peer", () =>
           DateTime.formatIso(link.expiresAt),
         ),
       ).toEqual(Option.some(DateTime.formatIso(later)));
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("stores a normalized wake MAC, reports it wakeable, and rejects a bad one", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const b = yield* serveB(box);
+      const a = yield* makeA(laptop);
+      const pairing = yield* b.auth.issuePairingCredential();
+      yield* a.links.link({ url: b.url, pairingCode: pairing.credential, access: "auto" });
+
+      const bad = yield* a.links.setWakeMac(box.environmentId, "not a mac").pipe(Effect.flip);
+      expect(bad.reason).toBe("invalid_mac");
+      const set = yield* a.links.setWakeMac(box.environmentId, "74-56-3C-F9-FD-DC");
+      expect(set.wakeMac).toBe("74:56:3c:f9:fd:dc");
+      expect((yield* a.links.names)[0]?.wakeable).toBe(true);
+      expect((yield* a.links.setWakeMac(box.environmentId, null)).wakeMac).toBeNull();
+      const missing = yield* a.links.setWakeMac(laptop.environmentId, null).pipe(Effect.flip);
+      expect(missing.reason).toBe("unknown_link");
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

@@ -30,10 +30,13 @@ import {
   PeerLinkRequestAnswerInput,
   PeerLinkRequestError,
   ThreadHandoffError,
+  PeerLinkSetWakeMacInput,
   PeerLinkSummary,
   PeerLinkThreadHistoryInput,
   PeerLinkThreadInput,
   PeerLinkThreadItemInput,
+  PeerLinkWakeInput,
+  PeerLinkWakeResult,
   PeerLinkThreadReadError,
 } from "./peerLink.ts";
 import {
@@ -633,6 +636,8 @@ export const WS_METHODS = {
   threadHandoffAdopt: "threadHandoff.adopt",
   peerLinksLink: "peerLinks.link",
   peerLinksUnlink: "peerLinks.unlink",
+  peerLinksSetWakeMac: "peerLinks.setWakeMac",
+  peerLinksWake: "peerLinks.wake",
   peerLinksAnswerRequest: "peerLinks.answerRequest",
   peerLinksSubscribeThread: "peerLinks.subscribeThread",
   peerLinksThreadHistoryPage: "peerLinks.threadHistoryPage",
@@ -1086,6 +1091,18 @@ const WsPeerLinksLinkRpc = Rpc.make(WS_METHODS.peerLinksLink, {
 const WsPeerLinksUnlinkRpc = Rpc.make(WS_METHODS.peerLinksUnlink, {
   payload: PeerLinkRemoveInput,
   success: PeerLinkRemoveResult,
+  error: Schema.Union([PeerLinkError, EnvironmentAuthorizationError]),
+});
+
+const WsPeerLinksSetWakeMacRpc = Rpc.make(WS_METHODS.peerLinksSetWakeMac, {
+  payload: PeerLinkSetWakeMacInput,
+  success: PeerLink,
+  error: Schema.Union([PeerLinkError, EnvironmentAuthorizationError]),
+});
+
+const WsPeerLinksWakeRpc = Rpc.make(WS_METHODS.peerLinksWake, {
+  payload: PeerLinkWakeInput,
+  success: PeerLinkWakeResult,
   error: Schema.Union([PeerLinkError, EnvironmentAuthorizationError]),
 });
 
@@ -2679,6 +2696,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsThreadHandoffAdoptRpc,
   WsPeerLinksLinkRpc,
   WsPeerLinksUnlinkRpc,
+  WsPeerLinksSetWakeMacRpc,
+  WsPeerLinksWakeRpc,
   WsPeerLinksAnswerRequestRpc,
   WsPeerLinksSubscribeThreadRpc,
   WsPeerLinksThreadHistoryPageRpc,

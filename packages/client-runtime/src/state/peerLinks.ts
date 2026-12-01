@@ -136,6 +136,15 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
       tag: WS_METHODS.peerLinksUnlink,
       onSuccess: ({ environmentId }, registry) => refreshLinks(registry, environmentId),
     }),
+    setWakeMac: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:peer-links:set-wake-mac",
+      tag: WS_METHODS.peerLinksSetWakeMac,
+      onSuccess: ({ environmentId }, registry) => refreshLinks(registry, environmentId),
+    }),
+    wake: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:peer-links:wake",
+      tag: WS_METHODS.peerLinksWake,
+    }),
     threadView: (target: LinkedThreadViewTarget) => threadView(threadViewKey(target)),
     lastThreadView: (target: LinkedThreadViewTarget) => lastThreadView(threadViewKey(target)),
     /** One item of a linked environment's thread in full, for a row the reader opened. */

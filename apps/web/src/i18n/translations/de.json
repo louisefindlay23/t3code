@@ -13292,5 +13292,15 @@
   "38785e57e9d383b9": "Projekt hinzufügen und verschieben",
   "47d674b1232b75b5": "{count, plural, =1 {Pull Requests gesucht} other {{count}-mal nach Pull Requests gesucht}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Versucht, nach Pull Requests zu suchen} other {{count}-mal versucht, nach Pull Requests zu suchen}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Pull Requests werden gesucht} completed {Pull Requests gesucht} failed {Suche nach Pull Requests fehlgeschlagen} declined {Suche nach Pull Requests abgelehnt} stopped {Suche nach Pull Requests beendet} other {Pull Requests werden gesucht}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Pull Requests werden gesucht} completed {Pull Requests gesucht} failed {Suche nach Pull Requests fehlgeschlagen} declined {Suche nach Pull Requests abgelehnt} stopped {Suche nach Pull Requests beendet} other {Pull Requests werden gesucht}}",
+  "9a0cec23289ceb19": "Weckpaket an {label} gesendet",
+  "9380d3ecc69909ef": "Der Start kann eine Minute dauern. Verbinde dich erneut, sobald es läuft.",
+  "4211ec4e9f6952c3": "Der Rechner konnte nicht geweckt werden",
+  "d425464b0c7cf3b4": "Die MAC-Adresse konnte nicht gespeichert werden",
+  "f903e7f0ca23602c": "Aufwecken",
+  "129d2940e163ebd7": "Aufwecken einrichten",
+  "15be02452f038be8": "Weckadresse",
+  "11473a0dae1cc040": "Die MAC-Adresse von {label}, damit dieser Server es mit einem Wake-on-LAN-Paket wecken kann. Sie muss im selben Netzwerk wie dieser Server liegen.",
+  "6838389f10e53498": "MAC-Adresse",
+  "5d0c71caa8f328b0": "Löschen"
 }
