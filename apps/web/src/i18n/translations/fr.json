@@ -13292,5 +13292,15 @@
   "38785e57e9d383b9": "Ajouter le projet et déplacer",
   "47d674b1232b75b5": "{count, plural, =1 {Pull requests recherchées} other {Recherche de pull requests effectuée {count} fois}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Tentative de recherche de pull requests} other {{count} tentatives de recherche de pull requests}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Recherche de pull requests} completed {Pull requests recherchées} failed {Échec de la recherche de pull requests} declined {Recherche de pull requests refusée} stopped {Recherche de pull requests arrêtée} other {Recherche de pull requests}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Recherche de pull requests} completed {Pull requests recherchées} failed {Échec de la recherche de pull requests} declined {Recherche de pull requests refusée} stopped {Recherche de pull requests arrêtée} other {Recherche de pull requests}}",
+  "9a0cec23289ceb19": "Paquet de réveil envoyé à {label}",
+  "9380d3ecc69909ef": "Le démarrage peut prendre une minute. Reconnectez-vous une fois la machine allumée.",
+  "4211ec4e9f6952c3": "Impossible de réveiller la machine",
+  "d425464b0c7cf3b4": "Impossible d’enregistrer l’adresse MAC",
+  "f903e7f0ca23602c": "Réveiller",
+  "129d2940e163ebd7": "Configurer le réveil",
+  "15be02452f038be8": "Adresse de réveil",
+  "11473a0dae1cc040": "L’adresse MAC de {label}, pour que ce serveur puisse la réveiller avec un paquet Wake-on-LAN. Elle doit être sur le même réseau que ce serveur.",
+  "6838389f10e53498": "Adresse MAC",
+  "5d0c71caa8f328b0": "Effacer"
 }

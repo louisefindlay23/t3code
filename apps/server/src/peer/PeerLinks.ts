@@ -11,6 +11,7 @@ import {
   PeerLinkError,
   type PeerLinkName,
   type PeerLinkSummary,
+  type PeerLinkWakeResult,
 } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Cause from "effect/Cause";
@@ -40,6 +41,7 @@ import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassifi
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as WakeOnLan from "./wakeOnLan.ts";
 
 const PeerHttpApi = HttpApi.make(EnvironmentHttpApi.identifier)
   .add(EnvironmentHttpApi.groups.metadata)
@@ -120,6 +122,15 @@ export class PeerLinks extends Context.Service<
     readonly unlink: (
       environmentId: EnvironmentId,
     ) => Effect.Effect<{ readonly removed: boolean; readonly endedThere: boolean }, PeerLinkError>;
+    /** Stores the MAC address the peer is woken with, or clears it with null. */
+    readonly setWakeMac: (
+      environmentId: EnvironmentId,
+      wakeMac: string | null,
+    ) => Effect.Effect<PeerLink, PeerLinkError>;
+    /** Broadcasts a Wake-on-LAN packet for the peer's stored MAC address from this machine. */
+    readonly wake: (
+      environmentId: EnvironmentId,
+    ) => Effect.Effect<PeerLinkWakeResult, PeerLinkError>;
     /** An address that answers as the linked peer, with its token, ready to call. */
     readonly resolve: (
       environmentId: EnvironmentId,
@@ -148,6 +159,7 @@ interface PeerLinkRow {
   readonly last_reached_at: string | null;
   readonly last_error: string | null;
   readonly fenced: number;
+  readonly wake_mac: string | null;
 }
 
 const decodeUrls = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
@@ -311,6 +323,7 @@ const make = Effect.gen(function* () {
       expiresAt: DateTime.makeUnsafe(row.fenced === 1 ? row.expires_at : row.linked_at),
       lastReachedAt: row.last_reached_at === null ? null : DateTime.makeUnsafe(row.last_reached_at),
       lastError: row.last_error,
+      wakeMac: row.wake_mac,
     } satisfies PeerLink;
   }, Effect.catch(failStorage));
 
@@ -652,7 +665,13 @@ const make = Effect.gen(function* () {
     const now = yield* DateTime.now;
     return links.flatMap((link) =>
       DateTime.isGreaterThan(link.expiresAt, now)
-        ? [{ environmentId: link.environmentId, label: link.label }]
+        ? [
+            {
+              environmentId: link.environmentId,
+              label: link.label,
+              wakeable: link.wakeMac != null,
+            },
+          ]
         : [],
     );
   });
@@ -726,6 +745,58 @@ const make = Effect.gen(function* () {
       return { removed: deleted.length > 0, endedThere };
     },
   );
+
+  const setWakeMac: PeerLinks["Service"]["setWakeMac"] = Effect.fn("PeerLinks.setWakeMac")(
+    function* (environmentId, wakeMac) {
+      const mac = wakeMac === null ? null : WakeOnLan.normalizeMac(wakeMac);
+      if (wakeMac !== null && mac === null) {
+        return yield* new PeerLinkError({
+          reason: "invalid_mac",
+          message: "A MAC address is six hex pairs, such as 74:56:3c:f9:fd:dc.",
+        });
+      }
+      const updated = yield* sql<PeerLinkRow>`
+        UPDATE peer_environment_links SET wake_mac = ${mac}
+        WHERE environment_id = ${environmentId}
+        RETURNING *
+      `.pipe(Effect.catch(failStorage));
+      if (updated[0] === undefined) {
+        return yield* new PeerLinkError({
+          reason: "unknown_link",
+          message: `This environment is not linked to ${environmentId}.`,
+        });
+      }
+      return yield* toLink(updated[0]);
+    },
+  );
+
+  const wake: PeerLinks["Service"]["wake"] = Effect.fn("PeerLinks.wake")(function* (environmentId) {
+    const row = yield* readRow(environmentId);
+    if (Option.isNone(row)) {
+      return yield* new PeerLinkError({
+        reason: "unknown_link",
+        message: `This environment is not linked to ${environmentId}.`,
+      });
+    }
+    const mac = row.value.wake_mac;
+    if (mac === null) {
+      return yield* new PeerLinkError({
+        reason: "invalid_mac",
+        message: `Set ${row.value.label}'s MAC address before waking it.`,
+      });
+    }
+    const sentTo = yield* WakeOnLan.wake(mac).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PeerLinkError({
+            reason: "wake_failed",
+            message: `Could not send the wake packet for ${row.value.label}.`,
+            cause,
+          }),
+      ),
+    );
+    return { sentTo };
+  });
 
   const resolve: PeerLinks["Service"]["resolve"] = Effect.fn("PeerLinks.resolve")(
     function* (environmentId) {
@@ -821,6 +892,8 @@ const make = Effect.gen(function* () {
     names,
     get,
     unlink,
+    setWakeMac,
+    wake,
     resolve,
     recordOutcome,
     recordExpiry,

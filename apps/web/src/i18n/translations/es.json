@@ -13287,5 +13287,15 @@
   "38785e57e9d383b9": "Añadir proyecto y mover",
   "47d674b1232b75b5": "{count, plural, =1 {Se buscaron pull requests} other {Se buscaron pull requests {count} veces}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Se intentó buscar pull requests} other {Se intentó buscar pull requests {count} veces}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Buscando pull requests} completed {Se buscaron pull requests} failed {No se pudieron buscar pull requests} declined {Se rechazó la búsqueda de pull requests} stopped {Se detuvo la búsqueda de pull requests} other {Buscando pull requests}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Buscando pull requests} completed {Se buscaron pull requests} failed {No se pudieron buscar pull requests} declined {Se rechazó la búsqueda de pull requests} stopped {Se detuvo la búsqueda de pull requests} other {Buscando pull requests}}",
+  "9a0cec23289ceb19": "Paquete de activación enviado a {label}",
+  "9380d3ecc69909ef": "Puede tardar un minuto en arrancar. Vuelve a conectarte cuando esté activo.",
+  "4211ec4e9f6952c3": "No se pudo activar el equipo",
+  "d425464b0c7cf3b4": "No se pudo guardar la dirección MAC",
+  "f903e7f0ca23602c": "Activar",
+  "129d2940e163ebd7": "Configurar activación",
+  "15be02452f038be8": "Dirección de activación",
+  "11473a0dae1cc040": "La dirección MAC de {label}, para que este servidor pueda activarlo con un paquete Wake-on-LAN. Debe estar en la misma red que este servidor.",
+  "6838389f10e53498": "Dirección MAC",
+  "5d0c71caa8f328b0": "Borrar"
 }

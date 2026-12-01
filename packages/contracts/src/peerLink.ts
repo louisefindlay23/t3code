@@ -19,6 +19,8 @@ export const PeerLink = Schema.Struct({
   expiresAt: Schema.DateTimeUtc,
   lastReachedAt: Schema.NullOr(Schema.DateTimeUtc),
   lastError: Schema.NullOr(Schema.String),
+  /** The MAC address a Wake-on-LAN packet wakes the peer with, when the user set one. */
+  wakeMac: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type PeerLink = typeof PeerLink.Type;
 
@@ -39,6 +41,8 @@ export type PeerLinkSummary = typeof PeerLinkSummary.Type;
 export const PeerLinkName = Schema.Struct({
   environmentId: EnvironmentId,
   label: Schema.String,
+  /** Whether a MAC address is stored, so a client can offer to wake the peer. */
+  wakeable: Schema.optionalKey(Schema.Boolean),
 });
 export type PeerLinkName = typeof PeerLinkName.Type;
 
@@ -70,6 +74,22 @@ export const PeerLinkRemoveResult = Schema.Struct({
 });
 export type PeerLinkRemoveResult = typeof PeerLinkRemoveResult.Type;
 
+export const PeerLinkSetWakeMacInput = Schema.Struct({
+  environmentId: EnvironmentId,
+  /** Six hex pairs separated by `:` or `-`, or null to clear it. */
+  wakeMac: Schema.NullOr(TrimmedNonEmptyString),
+});
+export type PeerLinkSetWakeMacInput = typeof PeerLinkSetWakeMacInput.Type;
+
+export const PeerLinkWakeInput = Schema.Struct({ environmentId: EnvironmentId });
+export type PeerLinkWakeInput = typeof PeerLinkWakeInput.Type;
+
+export const PeerLinkWakeResult = Schema.Struct({
+  /** The broadcast addresses the magic packet went to. */
+  sentTo: Schema.Array(Schema.String),
+});
+export type PeerLinkWakeResult = typeof PeerLinkWakeResult.Type;
+
 /** Why linking or calling a peer failed, in words a user can act on. */
 export class PeerLinkError extends Schema.TaggedError<PeerLinkError>()("PeerLinkError", {
   reason: Schema.Literals([
@@ -82,6 +102,8 @@ export class PeerLinkError extends Schema.TaggedError<PeerLinkError>()("PeerLink
     "unknown_link",
     "storage",
     "disabled",
+    "invalid_mac",
+    "wake_failed",
   ]),
   message: Schema.String,
   /** The environment that answered at the addresses of the one the user picked, when one did. */

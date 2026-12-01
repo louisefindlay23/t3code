@@ -56,6 +56,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
 import { LinkAccessPicker } from "./LinkAccessPicker";
 import { LinkAddressWarning, LinkMachineSelect } from "./LinkMachineSelect";
+import { useWakePeerLink } from "./useWakePeerLink";
 import { LinkSeveralEnvironmentsAction } from "./LinkSeveralEnvironments";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
@@ -182,6 +183,7 @@ function LinkedEnvironmentRow({
         </div>
         {canUnlink ? (
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
+            <WakeControls environmentId={environmentId} link={link} />
             <Button
               size="xs"
               variant="destructive-outline"
@@ -194,6 +196,99 @@ function LinkedEnvironmentRow({
         ) : null}
       </div>
     </div>
+  );
+}
+
+const SET_WAKE_MAC_COMMAND_LABEL = "set linked environment wake address";
+
+/** Wakes a linked machine with a Wake-on-LAN packet sent from this server, and stores its MAC. */
+function WakeControls({
+  environmentId,
+  link,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly link: PeerLinkSummary;
+}) {
+  const gt = useGT();
+  const setWakeMac = useAtomCommand(peerLinkEnvironment.setWakeMac, {
+    label: SET_WAKE_MAC_COMMAND_LABEL,
+  });
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [mac, setMac] = useState(link.wakeMac ?? "");
+  const wakeMac = link.wakeMac ?? null;
+  const { busy: waking, sendWake } = useWakePeerLink(environmentId, link.environmentId, link.label);
+  const busy = saving || waking;
+
+  const saveMac = async (next: string | null) => {
+    setSaving(true);
+    const result = await setWakeMac({
+      environmentId,
+      input: { environmentId: link.environmentId, wakeMac: next },
+    });
+    setSaving(false);
+    if (result._tag === "Success") {
+      setOpen(false);
+    } else if (!isAtomCommandInterrupted(result)) {
+      failureToast(gt("Could not save the MAC address"), String(squashAtomCommandFailure(result)));
+    }
+  };
+
+  return (
+    <>
+      {wakeMac === null ? null : (
+        <Button size="xs" variant="outline" disabled={busy} onClick={() => void sendWake()}>
+          {gt("Wake")}
+        </Button>
+      )}
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) setMac(link.wakeMac ?? "");
+        }}
+      >
+        <DialogTrigger
+          render={
+            <Button size="xs" variant="outline">
+              {wakeMac === null ? gt("Set Up Wake") : gt("Wake Address")}
+            </Button>
+          }
+        />
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>{gt("Wake Address")}</DialogTitle>
+            <DialogDescription>
+              {gt(
+                "The MAC address of {label}, so this server can wake it with a Wake-on-LAN packet. It must be on the same network as this server.",
+                { label: link.label },
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPanel>
+            <Input
+              value={mac}
+              placeholder="74:56:3c:f9:fd:dc"
+              aria-label={gt("MAC address")}
+              onChange={(event) => setMac(event.target.value)}
+            />
+          </DialogPanel>
+          <DialogFooter>
+            {wakeMac === null ? null : (
+              <Button variant="outline" disabled={busy} onClick={() => void saveMac(null)}>
+                {gt("Clear")}
+              </Button>
+            )}
+            <DialogClose render={<Button variant="outline" type="button" />}>
+              {gt("Cancel")}
+            </DialogClose>
+            <Button disabled={busy || mac.trim() === ""} onClick={() => void saveMac(mac.trim())}>
+              {gt("Save")}
+            </Button>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
+    </>
   );
 }
 
