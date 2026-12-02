@@ -1,4 +1,4 @@
-import { msg } from "gt-react-native";
+import { msg, plural, part as gtPart } from "gt-react-native";
 import {
   canSnooze,
   effectiveSnoozed,
@@ -191,7 +191,7 @@ export function layoutThreadListV2RowMenuActions(
     ...input.direct,
     {
       id: "more",
-      title: resolve(msg("More", { $context: "menu that holds more thread actions" })),
+      title: resolve(msg({ context: "menu that holds more thread actions" })`More`),
       image: "ellipsis.circle",
       subactions: [
         ...input.pin,
@@ -199,7 +199,7 @@ export function layoutThreadListV2RowMenuActions(
           ? [
               {
                 id: "arrange-menu",
-                title: resolve(msg("Arrange", { $context: "submenu for reordering threads" })),
+                title: resolve(msg({ context: "submenu for reordering threads" })`Arrange`),
                 image: "arrow.up.arrow.down",
                 subactions: [...input.reorder],
               },
@@ -316,6 +316,7 @@ export function resolveThreadListV2Status(
     | "blockedOnThreadWait"
     | "connectionPhase"
     | "pendingBackgroundTasks"
+    | "remoteWorking"
   >,
 ): ThreadListV2Status {
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
@@ -342,6 +343,7 @@ export function resolveThreadListV2Status(
   if (thread.runtime?.status === "idle") {
     return "waiting";
   }
+  if (thread.remoteWorking) return "working";
   if (thread.runtime?.status === "failed") {
     return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
   }
@@ -353,10 +355,13 @@ export function threadListV2ShowMoreAccessibilityLabel(
   resolve: MessageResolver = m,
 ): string {
   return resolve(
-    msg(
-      "{count, plural, one {Show {count} more settled thread} other {Show {count} more settled threads}}",
-    ),
-    { count: Math.min(hiddenCount, THREAD_LIST_V2_SETTLED_PAGE_COUNT) },
+    msg`${plural(
+      { count: Math.min(hiddenCount, THREAD_LIST_V2_SETTLED_PAGE_COUNT) },
+      {
+        one: gtPart`Show ${{ count: Math.min(hiddenCount, THREAD_LIST_V2_SETTLED_PAGE_COUNT) }} more settled thread`,
+        other: gtPart`Show ${{ count: Math.min(hiddenCount, THREAD_LIST_V2_SETTLED_PAGE_COUNT) }} more settled threads`,
+      },
+    )}`,
   );
 }
 
@@ -379,7 +384,7 @@ export function threadListV2RowAccessibilityLabel(
     input.variant === "slim"
       ? (input.snoozeWakeLabel ?? input.timeLabel)
       : input.woke
-        ? resolve(msg("Woke", { $context: "thread came back from snooze" }))
+        ? resolve(msg({ context: "thread came back from snooze" })`Woke`)
         : (input.statusLabel ?? input.timeLabel);
   return [
     input.title,

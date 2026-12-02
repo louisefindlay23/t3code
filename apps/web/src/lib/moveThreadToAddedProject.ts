@@ -11,7 +11,7 @@ import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { openThreadHandoffDialog } from "../state/threadHandoff";
-import { threadEnvironment } from "../state/threads";
+import { projectEnvironment } from "../state/projects";
 import { waitForClone } from "./addProjectToMachine";
 
 interface AddedProject {
@@ -30,10 +30,10 @@ export async function moveThreadToAddedProject(
   }
   const result = await runAtomCommand(
     appAtomRegistry,
-    threadEnvironment.updateMetadata,
+    projectEnvironment.moveThreadWorkspace,
     {
       environmentId: threadRef.environmentId,
-      input: { threadId: threadRef.threadId, projectId: project.id },
+      input: { threadId: threadRef.threadId, target: { type: "project", projectId: project.id } },
     },
     { reportFailure: false },
   );

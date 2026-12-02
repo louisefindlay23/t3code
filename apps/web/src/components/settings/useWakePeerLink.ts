@@ -22,14 +22,14 @@ export function useWakePeerLink(hostId: EnvironmentId, targetId: EnvironmentId, 
     if (result._tag === "Success") {
       toastManager.add({
         type: "success",
-        title: gt("Wake packet sent to {label}", { label }),
-        description: gt("It can take a minute to start. Reconnect once it is up."),
+        title: gt`Wake packet sent to ${{ label }}`,
+        description: gt`It can take a minute to start. Reconnect once it is up.`,
       });
     } else if (!isAtomCommandInterrupted(result)) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not wake the machine"),
+          title: gt`Could not wake the machine`,
           description: String(squashAtomCommandFailure(result)),
         }),
       );
