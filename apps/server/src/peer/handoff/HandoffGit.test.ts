@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
+import { assert, it, vi } from "@effect/vitest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -102,41 +102,14 @@ const workOnLaptop = (laptop: string) =>
   });
 
 it.layer(layer)("handing a thread's git work to another checkout", (it) => {
-  it.effect("refuses to move a checkout containing Git submodules", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const handoff = yield* HandoffGit.HandoffGit;
-        const { origin, laptop, outDir } = yield* repos;
-        yield* sh(laptop, [
-          "-c",
-          "protocol.file.allow=always",
-          "submodule",
-          "add",
-          origin,
-          "module",
-        ]);
-        const added = yield* Effect.flip(
-          handoff.pack({ cwd: laptop, handoffId: "added-module", outDir }),
-        );
-        assert.match(added.message, /repositories with Git submodules/);
-
-        yield* sh(laptop, ["commit", "--quiet", "-m", "Add submodule"]);
-        yield* sh(laptop, ["submodule", "deinit", "--", "module"]);
-        const inactive = yield* Effect.flip(
-          handoff.pack({ cwd: laptop, handoffId: "inactive-module", outDir }),
-        );
-        assert.match(inactive.message, /repositories with Git submodules/);
-      }),
-    ),
-  );
-
-  it.effect("refuses a bundle from an older peer that contains a submodule", () =>
+  it.effect("carries a submodule at its pinned commit and refuses uncommitted changes in one", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const handoff = yield* HandoffGit.HandoffGit;
         const { root, origin, laptop, box, outDir } = yield* repos;
+        yield* sh(laptop, ["checkout", "--quiet", "-b", "with-module"]);
         yield* sh(laptop, [
           "-c",
           "protocol.file.allow=always",
@@ -146,28 +119,24 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
           "module",
         ]);
         yield* sh(laptop, ["commit", "--quiet", "-m", "Add submodule"]);
-        const tip = yield* sh(laptop, ["rev-parse", "HEAD"]);
-        yield* sh(laptop, ["commit", "--quiet", "--allow-empty", "-m", "Snapshot"]);
-        const snapshot = yield* sh(laptop, ["rev-parse", "HEAD"]);
-        const ref = "refs/t3code/handoff/legacy-module/snapshot";
-        yield* sh(laptop, ["update-ref", ref, snapshot]);
-        const bundlePath = path.join(outDir, "legacy.bundle");
-        yield* sh(laptop, ["bundle", "create", bundlePath, ref, "--not", "--remotes=origin"]);
-
-        const worktreePath = path.join(root, "legacy-checkout");
-        const refused = yield* Effect.flip(
-          handoff.apply({
-            repoRoot: box,
-            worktreePath,
-            handoffId: "legacy-module",
-            bundlePath,
-            branch: null,
-            tip,
-            snapshot,
-          }),
+        yield* fileSystem.writeFileString(path.join(laptop, "module", "app.ts"), "dirty\n");
+        const dirty = yield* Effect.flip(
+          handoff.pack({ cwd: laptop, handoffId: "dirty-module", outDir }),
         );
-        assert.match(refused.message, /repositories with Git submodules/);
-        assert.isFalse(yield* fileSystem.exists(worktreePath));
+        assert.match(dirty.message, /submodule has uncommitted changes/);
+        yield* sh(path.join(laptop, "module"), ["checkout", "--quiet", "--", "."]);
+
+        const packed = yield* handoff.pack({ cwd: laptop, handoffId: "module", outDir });
+        yield* sh(box, ["fetch", "--quiet", "origin"]);
+        const worktreePath = path.join(root, "module-checkout");
+        // The submodule's remote here is a local path, which git refuses unless told otherwise.
+        vi.stubEnv("GIT_CONFIG_COUNT", "1");
+        vi.stubEnv("GIT_CONFIG_KEY_0", "protocol.file.allow");
+        vi.stubEnv("GIT_CONFIG_VALUE_0", "always");
+        yield* handoff
+          .apply({ repoRoot: box, worktreePath, handoffId: "module", ...packed })
+          .pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
+        assert.isTrue(yield* fileSystem.exists(path.join(worktreePath, "module", "app.ts")));
       }),
     ),
   );
