@@ -75,15 +75,8 @@ import { useThreadPr } from "../../state/use-thread-pr";
 import { useSwipeRowDormant } from "../home/swipe-row-activation";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
-import {
-  MOVE_PROJECT_ADD,
-  MOVE_PROJECT_PREFIX,
-  moveProjectTargets,
-  moveThreadToProject,
-} from "./moveThreadToProject";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
-import { useProjects } from "../../state/entities";
 import { threadCanArchive } from "../home/threadArchive";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import {
@@ -1222,8 +1215,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
   );
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
-  const projects = useProjects();
-  const moveTargets = useMemo(() => moveProjectTargets(thread, projects), [thread, projects]);
   const titleMenuItems = useMemo<MenuAction[]>(
     () => [
       {
@@ -1248,31 +1239,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             } satisfies MenuAction,
           ]
         : []),
-      ...(thread.lineage.relationshipToParent !== "subagent"
-        ? [
-            {
-              id: "move-project",
-              title: gt`Move to project`,
-              image: "folder",
-              attributes: { disabled: !threadCanArchive(thread.runtime) },
-              subactions: [
-                ...moveTargets.map((target) => ({
-                  id: `${MOVE_PROJECT_PREFIX}${target.id}`,
-                  title: target.title,
-                })),
-                { id: MOVE_PROJECT_ADD, title: gt`Add project…` },
-              ],
-            } satisfies MenuAction,
-          ]
-        : []),
     ],
     [
       canTurnIntoProject,
-      moveTargets,
       gt,
       m,
       props.titleRegenerationSupported,
-      thread.lineage.relationshipToParent,
       thread.runtime,
       isRegeneratingTitle,
     ],
@@ -1292,12 +1264,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           },
         ]
       : [];
-    const mainTitleItems = titleMenuItems.filter(
-      (action) => action.id === "rename" || action.id === "move-project",
-    );
-    const moreTitleItems = titleMenuItems.filter(
-      (action) => action.id !== "rename" && action.id !== "move-project",
-    );
+    const mainTitleItems = titleMenuItems.filter((action) => action.id === "rename");
+    const moreTitleItems = titleMenuItems.filter((action) => action.id !== "rename");
     const direct: MenuAction[] = [
       ...mainTitleItems,
       ...(thread.latestRun?.completedAt != null && threadCanArchive(thread.runtime)
@@ -1443,15 +1411,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       if (nativeEvent.event === "rename") handleRename();
       if (nativeEvent.event === "regenerate-title") handleRegenerateTitle();
       if (nativeEvent.event === "turn-into-project") void turnThreadIntoProject(thread);
-      if (nativeEvent.event === MOVE_PROJECT_ADD) {
-        navigation.navigate("AddProject", {
-          environmentId: thread.environmentId,
-          moveThreadId: thread.id,
-        });
-      }
-      if (nativeEvent.event.startsWith(MOVE_PROJECT_PREFIX)) {
-        void moveThreadToProject(thread, nativeEvent.event.slice(MOVE_PROJECT_PREFIX.length));
-      }
       if (nativeEvent.event === "mark-unread") {
         void markThreadUnread({
           environmentId: thread.environmentId,

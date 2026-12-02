@@ -185,6 +185,15 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
               </Text>
             </Pressable>
           ) : null}
+          <Button
+            label={gt`Add project…`}
+            disabled={pending}
+            onPress={() =>
+              navigation.dispatch(
+                StackActions.replace("AddProject", { environmentId, moveThreadId: threadId }),
+              )
+            }
+          />
         </View>
       ) : null}
       {error ? (

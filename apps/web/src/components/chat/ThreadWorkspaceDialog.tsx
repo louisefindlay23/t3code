@@ -7,6 +7,7 @@ import { T, useGT } from "gt-react";
 import { FolderXIcon } from "lucide-react";
 import { useState } from "react";
 
+import { openCommandPalette } from "../../commandPaletteBus";
 import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useProject, useProjects, useThreadShell } from "../../state/entities";
@@ -220,6 +221,19 @@ function ThreadWorkspaceDialog({
           </form>
         </DialogPanel>
         <DialogFooter>
+          {mode === "project" ? (
+            <Button
+              variant="ghost"
+              className="sm:mr-auto"
+              disabled={pending}
+              onClick={() => {
+                close();
+                openCommandPalette({ open: "add-project", moveThread: thread });
+              }}
+            >
+              <T>Add project…</T>
+            </Button>
+          ) : null}
           <Button variant="outline" onClick={close} disabled={pending}>
             <T>Cancel</T>
           </Button>

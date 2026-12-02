@@ -9,9 +9,6 @@ export type ThreadActionMenuId =
   | "new-thread-on-branch"
   | "filter-by-project"
   | "turn-into-project"
-  | "move-project"
-  | `move-project:${string}`
-  | "move-project-add"
   | "project-settings"
   | "pin"
   | "unpin"
@@ -135,9 +132,6 @@ export interface ThreadActionMenuState {
   readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
-  /** Other projects in this environment. The server only moves idle top-level threads. */
-  readonly moveProjectTargets?: ReadonlyArray<{ readonly id: string; readonly label: string }>;
-  readonly canMoveProject?: boolean;
 }
 
 /** Local navigation, read markers, and copying remain available to read-only clients. */
@@ -302,23 +296,6 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...(state.moveProjectTargets
-      ? [
-          {
-            id: "move-project" as const,
-            label: resolve(msg("Move to project")),
-            icon: "folder",
-            disabled: state.isRunning || !state.canMoveProject,
-            children: [
-              ...state.moveProjectTargets.map((target) => ({
-                id: `${MOVE_PROJECT_PREFIX}${target.id}` as const,
-                label: target.label,
-              })),
-              { id: "move-project-add" as const, label: resolve(msg("Add project…")) },
-            ],
-          },
-        ]
-      : []),
     ...(state.supports.autoSettleOptOut
       ? [
           {
@@ -397,37 +374,4 @@ export function buildThreadActionMenuItems(
             }
           : item,
       );
-}
-
-export const MOVE_PROJECT_PREFIX = "move-project:";
-
-export function moveProjectMenuState(
-  thread: {
-    readonly environmentId: string;
-    readonly projectId: string;
-    readonly lineage: { readonly relationshipToParent?: string | null };
-  },
-  projects: ReadonlyArray<{
-    readonly environmentId: string;
-    readonly id: string;
-    readonly title: string;
-    readonly isScratch?: true | undefined;
-    readonly archivedAt?: string | null | undefined;
-  }>,
-  resolve: MessageResolver = m,
-) {
-  return {
-    moveProjectTargets: projects
-      .filter(
-        (project) =>
-          project.environmentId === thread.environmentId &&
-          project.id !== thread.projectId &&
-          project.archivedAt == null,
-      )
-      .map((project) => ({
-        id: project.id,
-        label: project.isScratch ? resolve(msg("No project")) : project.title,
-      })),
-    canMoveProject: thread.lineage.relationshipToParent !== "subagent",
-  };
 }

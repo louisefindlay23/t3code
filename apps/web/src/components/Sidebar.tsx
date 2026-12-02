@@ -183,8 +183,6 @@ import { ProjectRowActions } from "./ProjectComboboxRow";
 import {
   buildDraftActionMenuItems,
   buildThreadActionMenuItems,
-  MOVE_PROJECT_PREFIX,
-  moveProjectMenuState,
   canMarkLatestRunUnread,
   isThreadTriageAction,
   threadActionRequiresOperate,
@@ -2815,7 +2813,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 threadCanStartHandoff(thread.handoff) &&
                 readCanMoveThreads(threadRef.environmentId),
               canTurnIntoProject: canTurnThreadIntoProject(threadRef),
-              ...moveProjectMenuState(thread, projects),
               canRename: !fromSearch,
               supports: {
                 settlement: configLoaded,
@@ -2836,30 +2833,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value))
         )
           return;
-        if (clicked.value === "move-project-add") {
-          openCommandPalette({ open: "add-project", moveThread: threadRef });
-          return;
-        }
-        if (clicked.value?.startsWith(MOVE_PROJECT_PREFIX)) {
-          const result = await updateThreadMetadata({
-            environmentId: threadRef.environmentId,
-            input: {
-              threadId: threadRef.threadId,
-              projectId: ProjectId.make(clicked.value.slice(MOVE_PROJECT_PREFIX.length)),
-            },
-          });
-          if (result._tag !== "Success" && !isAtomCommandInterrupted(result)) {
-            const error = squashAtomCommandFailure(result);
-            toastManager.add(
-              stackedThreadToast({
-                type: "error",
-                title: gt`Could not move thread`,
-                description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
-              }),
-            );
-          }
-          return;
-        }
         if (clicked.value?.startsWith("snooze:")) {
           const preset =
             clicked.value === "snooze:custom"

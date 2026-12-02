@@ -4,7 +4,6 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope, ProjectId } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
@@ -14,29 +13,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { readEnvironmentScope } from "../../state/session";
-import { threadEnvironment } from "../../state/threads";
-
-export const MOVE_PROJECT_PREFIX = "move-project:";
-export const MOVE_PROJECT_ADD = "move-project-add";
-
-/** Other projects in the thread's environment; the server rejects running threads and subagents. */
-export function moveProjectTargets(
-  thread: EnvironmentThreadShell,
-  projects: ReadonlyArray<EnvironmentProject>,
-) {
-  if (thread.lineage.relationshipToParent === "subagent") return [];
-  return projects
-    .filter(
-      (project) =>
-        project.environmentId === thread.environmentId &&
-        project.id !== thread.projectId &&
-        project.archivedAt == null,
-    )
-    .map((project) => ({
-      id: project.id,
-      title: project.isScratch ? m(msg("No project")) : project.title,
-    }));
-}
+import { projectEnvironment } from "../../state/projects";
 
 export async function moveThreadToProject(
   thread: Pick<EnvironmentThreadShell, "environmentId" | "id">,
@@ -50,10 +27,13 @@ export async function moveThreadToProject(
   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   const result = await runAtomCommand(
     appAtomRegistry,
-    threadEnvironment.updateMetadata,
+    projectEnvironment.moveThreadWorkspace,
     {
       environmentId: thread.environmentId,
-      input: { threadId: thread.id, projectId: ProjectId.make(projectId) },
+      input: {
+        threadId: thread.id,
+        target: { type: "project", projectId: ProjectId.make(projectId) },
+      },
     },
     { reportFailure: false },
   );
