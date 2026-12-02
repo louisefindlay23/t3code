@@ -38,7 +38,7 @@ function WakeViaHost({
   if (!canWake || link?.wakeable !== true) return null;
   return (
     <Button size="xs" variant="ghost" disabled={busy} onClick={() => void sendWake()}>
-      {gt("Wake")}
+      {gt`Wake`}
     </Button>
   );
 }
