@@ -35,7 +35,7 @@ describe("resolveVisibleWorktreeSetup", () => {
         live: snapshot,
         recorded: null,
         runs: [],
-        followUpSent: false,
+        userMessages: [],
       }),
     ).toBe(snapshot);
   });
@@ -46,7 +46,7 @@ describe("resolveVisibleWorktreeSetup", () => {
         live: done("skipped"),
         recorded: null,
         runs: [],
-        followUpSent: false,
+        userMessages: [],
       }),
     ).toBeNull();
   });
