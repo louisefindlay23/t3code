@@ -1514,8 +1514,12 @@ const make = Effect.gen(function* () {
     provideAgentFiles(
       (parent === undefined
         ? Effect.succeed(null)
-        : requireProject(parent.thread.projectId).pipe(
-            Effect.map((project) => project.workspaceRoot),
+        : projects.getById(parent.thread.projectId).pipe(
+            // A project that cannot be read only costs the workspace's own agents, never delegation.
+            Effect.map((project) =>
+              Option.getOrNull(Option.map(project, (found) => found.workspaceRoot)),
+            ),
+            Effect.orElseSucceed(() => null),
           )
       ).pipe(Effect.flatMap(AgentService.listAgentDefinitions)),
     );
