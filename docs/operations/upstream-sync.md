@@ -9,6 +9,8 @@ Two workflows keep it current and build it:
 - **Patched nightly** (`patched-nightly.yml`, daily 20:23 UTC): builds `main` as it is, tagged from the
   upstream nightly in `PATCH_BASE`. It skips the build when that source and `main` commit are already published.
 
+A migration id conflict in `Migrations.ts` is resolved by moving the fork's migration to the next free id; see the fork migration rule in `AGENTS.md`.
+
 Git remembers a conflict resolution once the sync PR is merged, so a drift is fixed one time, not on every build.
 
 ## When it needs you

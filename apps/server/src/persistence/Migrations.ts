@@ -326,19 +326,26 @@ const assertV2MigrationsCanRun = Effect.fn("assertV2MigrationsCanRun")(function*
   });
 });
 
-// Fork-only migrations take the next free id, and upstream later claims it. Each must be idempotent
-// and backfill whatever it displaced; add its name here so a stale row is dropped and it reruns.
-const FORK_MIGRATION_NAMES: ReadonlySet<string> = new Set(["PeerLinkWakeMac"]);
+// Fork-only migrations sit at the end of the manifest and take the next free id; when upstream claims
+// that id the fork entry moves up, never an upstream one. Each must be idempotent. Never remove a
+// name, even after the migration is retired: databases may still hold its row under an old id.
+export const FORK_MIGRATION_NAMES: ReadonlySet<string> = new Set(["PeerLinkWakeMac"]);
 
+// A fork row recorded under an id the manifest no longer gives that name would skip upstream's
+// migration at that id. Drop it so the migrator reruns the fork migration at its current id.
 const dropRelocatedForkMigrations = Effect.fn("dropRelocatedForkMigrations")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const tables = yield* sql`
     SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
   `;
   if (tables.length === 0) return;
-  for (const [id, name] of migrationEntries) {
-    if (FORK_MIGRATION_NAMES.has(name)) {
-      yield* sql`DELETE FROM effect_sql_migrations WHERE name = ${name} AND migration_id != ${id}`;
+  const manifestNames = new Map<number, string>(migrationEntries.map(([id, name]) => [id, name]));
+  const recorded = yield* sql<{ readonly migration_id: number; readonly name: string }>`
+    SELECT migration_id, name FROM effect_sql_migrations
+  `;
+  for (const row of recorded) {
+    if (FORK_MIGRATION_NAMES.has(row.name) && manifestNames.get(row.migration_id) !== row.name) {
+      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = ${row.migration_id}`;
     }
   }
 });

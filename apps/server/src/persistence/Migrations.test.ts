@@ -17,7 +17,7 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
-import { migrationManifest, runMigrations } from "./Migrations.ts";
+import { FORK_MIGRATION_NAMES, migrationManifest, runMigrations } from "./Migrations.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
@@ -252,6 +252,35 @@ describe("runMigrations", () => {
       assert.deepStrictEqual(
         yield* runMigrations(),
         migrationManifest.filter(([id]) => id >= 126),
+      );
+      assert.deepStrictEqual(yield* history, migrationManifest);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it("keeps ids unique and increasing, with fork migrations last", () => {
+    const ids = migrationManifest.map(([id]) => id);
+    assert.deepStrictEqual(
+      ids,
+      Array.from({ length: ids.length }, (_, index) => ids[0]! + index),
+    );
+    const firstFork = migrationManifest.findIndex(([, name]) => FORK_MIGRATION_NAMES.has(name));
+    assert.isTrue(
+      migrationManifest.slice(firstFork).every(([, name]) => FORK_MIGRATION_NAMES.has(name)),
+    );
+  });
+
+  it.effect("reruns every fork migration on a database that already ran it", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations();
+      const firstForkId = Math.min(
+        ...migrationManifest.filter(([, name]) => FORK_MIGRATION_NAMES.has(name)).map(([id]) => id),
+      );
+      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= ${firstForkId}`;
+
+      assert.deepStrictEqual(
+        yield* runMigrations(),
+        migrationManifest.filter(([id]) => id >= firstForkId),
       );
       assert.deepStrictEqual(yield* history, migrationManifest);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
