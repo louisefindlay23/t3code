@@ -291,20 +291,19 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  // A fork migration recorded one id early is the state before a sync that put an upstream
-  // migration in that id. The newest upstream migration must tolerate the fork's schema.
+  // A fork migration recorded this many ids early is the state before a sync that put that many
+  // upstream migrations ahead of it. Each of them must tolerate the fork's schema.
   it.effect(
-    "runs the newest upstream migration on a database that already has the fork schema",
+    "runs the latest upstream migrations on a database that already has the fork schema",
     () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        const firstForkId = forkMigrationEntries[0]![0];
-        yield* runMigrations({ toMigrationInclusive: firstForkId - 2 });
+        const staleId = forkMigrationEntries[0]![0] - 10;
+        yield* runMigrations({ toMigrationInclusive: staleId - 1 });
         for (const [, name, migration] of forkMigrationEntries) {
           yield* migration;
           yield* sql`
-          INSERT INTO effect_sql_migrations (migration_id, name)
-          VALUES (${firstForkId - 1}, ${name})
+          INSERT INTO effect_sql_migrations (migration_id, name) VALUES (${staleId}, ${name})
         `;
         }
 
