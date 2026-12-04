@@ -45,8 +45,8 @@ jobs:
           FORK_REPOSITORY: ${{ github.repository }}
           WORKFLOW_SHA: ${{ github.sha }}
           # Newest upstream nightly merged into main; upstream-sync.yml moves these two together.
-          PATCH_BASE: v0.1.14-nightly.20261203.5664
-          PATCH_BASE_SHA: 4b8199987cb63f82912b8f3dbe9de6a96cdb057b
+          PATCH_BASE: v0.1.14-nightly.20261204.5719
+          PATCH_BASE_SHA: 527abfe31e4678185f3347fda6a3d657586cc68f
         run: |
           set -euo pipefail
 
@@ -821,6 +821,17 @@ jobs:
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}"
           rm -f "$key_path"
+
+      # Automatic signing creates a new Apple Development certificate on every runner, and Apple caps
+      # them per team. Their keys die with the runner, so revoke what this run created.
+      - name: Revoke CI development certificates
+        if: always()
+        continue-on-error: true
+        env:
+          APPLE_API_KEY: ${{ secrets.ASC_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.ASC_API_ISSUER }}
+        run: node .github/scripts/revoke-ci-development-certificates.cjs
 
       # Notes are a courtesy: a failure here must not block recording the delivered build.
       - name: Set TestFlight What to Test
