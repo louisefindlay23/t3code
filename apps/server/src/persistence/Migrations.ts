@@ -326,6 +326,23 @@ const assertV2MigrationsCanRun = Effect.fn("assertV2MigrationsCanRun")(function*
   });
 });
 
+// Fork-only migrations take the next free id, and upstream later claims it. Each must be idempotent
+// and backfill whatever it displaced; add its name here so a stale row is dropped and it reruns.
+const FORK_MIGRATION_NAMES: ReadonlySet<string> = new Set(["PeerLinkWakeMac"]);
+
+const dropRelocatedForkMigrations = Effect.fn("dropRelocatedForkMigrations")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const tables = yield* sql`
+    SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
+  `;
+  if (tables.length === 0) return;
+  for (const [id, name] of migrationEntries) {
+    if (FORK_MIGRATION_NAMES.has(name)) {
+      yield* sql`DELETE FROM effect_sql_migrations WHERE name = ${name} AND migration_id != ${id}`;
+    }
+  }
+});
+
 const latestMigrationId = Math.max(...migrationEntries.map(([id]) => id));
 
 // Mirrors the Migrator, which runs only ids above the highest recorded, plus the V2-preview reconciliation.
@@ -362,6 +379,7 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
     toMigrationInclusive === undefined || toMigrationInclusive >= FIRST_V2_MIGRATION_ID;
   // The reconcile takes the write lock; CLI startup must not contend with the server for a no-op.
   const previewMigrations = includesV2 && hasPending ? yield* reconcileV2PreviewMigration() : [];
+  if (includesV2 && hasPending) yield* dropRelocatedForkMigrations();
   if (includesV2) {
     yield* assertV2MigrationsCanRun(toMigrationInclusive);
   }
