@@ -115,6 +115,11 @@ jobs:
             git commit --no-edit
           fi
 
+          # Git merges a fork and an upstream migration that claim the same id without a conflict.
+          if ! ids_problem="$(node .github/scripts/check-migration-ids.cjs 2>&1)"; then
+            fail "merging $source_tag leaves the migration ids invalid: $ids_problem"
+          fi
+
           old_tag="$(sed -n 's/^ *PATCH_BASE: //p' .github/workflows/patched-nightly.yml)"
           sed -i \
             -e "s|^\( *PATCH_BASE: \).*|\1$source_tag|" \

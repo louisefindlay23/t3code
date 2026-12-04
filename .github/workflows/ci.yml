@@ -123,6 +123,12 @@ jobs:
               core.info("No patched-nightly product files changed.");
             }
 
+      - name: Check fork migrations are registered
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "$(grep -oP 'PATCH_BASE_SHA: \K\w+' .github/workflows/patched-nightly.yml)"
+          node .github/scripts/check-fork-migrations.cjs
+
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
         with:
