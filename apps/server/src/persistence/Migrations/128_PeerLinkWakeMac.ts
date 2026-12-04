@@ -28,4 +28,12 @@ export default Effect.gen(function* () {
       PRIMARY KEY (workflow, idempotency_key)
     ) WITHOUT ROWID
   `;
+
+  // Databases that ran this migration as id 127 skipped upstream's migration 127, so create its index here.
+  yield* sql`
+    CREATE INDEX IF NOT EXISTS orchestration_v2_projection_runs_scheduled_prompt_idx
+    ON orchestration_v2_projection_runs(thread_id, json_extract(payload_json, '$.userMessageId'), ordinal)
+    WHERE json_valid(payload_json)
+      AND json_extract(payload_json, '$.userMessageId') GLOB 'scheduled-task-message:*'
+  `;
 });
