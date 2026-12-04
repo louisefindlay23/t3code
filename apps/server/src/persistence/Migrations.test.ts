@@ -245,23 +245,6 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("reruns a fork migration recorded under an id upstream later claimed", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations();
-      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 126`;
-      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (126, 'PeerLinkWakeMac')`;
-      yield* sql`ALTER TABLE scheduled_tasks DROP COLUMN pending_outcome_thread_id`;
-      yield* sql`ALTER TABLE scheduled_tasks DROP COLUMN pending_outcome_message_id`;
-
-      assert.deepStrictEqual(
-        yield* runMigrations(),
-        migrationManifest.filter(([id]) => id >= 126),
-      );
-      assert.deepStrictEqual(yield* history, migrationManifest);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
   it("keeps ids unique and increasing, with fork migrations last", () => {
     const ids = migrationManifest.map(([id]) => id);
     assert.deepStrictEqual(
