@@ -17,7 +17,12 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
-import { FORK_MIGRATION_NAMES, migrationManifest, runMigrations } from "./Migrations.ts";
+import {
+  FORK_MIGRATION_NAMES,
+  forkMigrationEntries,
+  migrationManifest,
+  runMigrations,
+} from "./Migrations.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
@@ -284,6 +289,29 @@ describe("runMigrations", () => {
       );
       assert.deepStrictEqual(yield* history, migrationManifest);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  // A fork migration recorded one id early is the state before a sync that put an upstream
+  // migration in that id. The newest upstream migration must tolerate the fork's schema.
+  it.effect(
+    "runs the newest upstream migration on a database that already has the fork schema",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const firstForkId = forkMigrationEntries[0]![0];
+        yield* runMigrations({ toMigrationInclusive: firstForkId - 2 });
+        for (const [, name, migration] of forkMigrationEntries) {
+          yield* migration;
+          yield* sql`
+          INSERT INTO effect_sql_migrations (migration_id, name)
+          VALUES (${firstForkId - 1}, ${name})
+        `;
+        }
+
+        yield* runMigrations();
+
+        assert.deepStrictEqual(yield* history, migrationManifest);
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
   it.effect("still starts after a newer build recorded a later V2 migration", () =>

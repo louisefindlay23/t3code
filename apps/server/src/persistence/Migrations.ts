@@ -331,6 +331,10 @@ const assertV2MigrationsCanRun = Effect.fn("assertV2MigrationsCanRun")(function*
 // name, even after the migration is retired: databases may still hold its row under an old id.
 export const FORK_MIGRATION_NAMES: ReadonlySet<string> = new Set(["PeerLinkWakeMac"]);
 
+export const forkMigrationEntries = migrationEntries.filter(([, name]) =>
+  FORK_MIGRATION_NAMES.has(name),
+);
+
 // A fork row recorded under an id the manifest no longer gives that name would skip upstream's
 // migration at that id. Drop it so the migrator reruns the fork migration at its current id.
 const dropRelocatedForkMigrations = Effect.fn("dropRelocatedForkMigrations")(function* () {
