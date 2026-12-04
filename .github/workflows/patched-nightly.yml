@@ -822,6 +822,17 @@ jobs:
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}"
           rm -f "$key_path"
 
+      # Automatic signing creates a new Apple Development certificate on every runner, and Apple caps
+      # them per team. Their keys die with the runner, so revoke what this run created.
+      - name: Revoke CI development certificates
+        if: always()
+        continue-on-error: true
+        env:
+          APPLE_API_KEY: ${{ secrets.ASC_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.ASC_API_ISSUER }}
+        run: node .github/scripts/revoke-ci-development-certificates.cjs
+
       # Notes are a courtesy: a failure here must not block recording the delivered build.
       - name: Set TestFlight What to Test
         continue-on-error: true
