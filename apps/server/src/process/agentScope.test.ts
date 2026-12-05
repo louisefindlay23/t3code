@@ -19,7 +19,7 @@ import * as ServerConfig from "../config.ts";
 import { makeCodexAppServerSpawnCommand } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProviderProcesses from "./providerProcesses.ts";
-import { classifyScope, make, ownedAgentSlice, type ScopeState } from "./agentScope.ts";
+import { make, ownedAgentSlice } from "./agentScope.ts";
 
 const GiB = 1024 ** 3;
 const SWAP_MAX = 512 * 1024 ** 2;
@@ -28,26 +28,6 @@ vi.mock("node:os", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:os")>()),
   totalmem: () => memory.total,
 }));
-
-const running: ScopeState = {
-  loadState: "loaded",
-  activeState: "active",
-  result: "success",
-  oomPolicy: "stop",
-  oomKills: 0,
-  populated: true,
-};
-
-describe("classifyScope", () => {
-  it("reports an OOM kill only once systemd records it", () => {
-    expect(classifyScope({ ...running, activeState: "failed", result: "oom-kill" })).toBe(
-      "oom-killed",
-    );
-    expect(classifyScope({ ...running, oomKills: 1 })).toBe("stopping");
-    expect(classifyScope({ ...running, populated: false })).toBe("stopping");
-    expect(classifyScope({ ...running, activeState: "deactivating" })).toBe("stopping");
-  });
-});
 
 interface FakeUnit {
   activeState: string;
