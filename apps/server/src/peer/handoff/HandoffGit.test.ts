@@ -141,6 +141,28 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
     ),
   );
 
+  it.effect("moves a checkout whose gitlinks have no .gitmodules", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const handoff = yield* HandoffGit.HandoffGit;
+        const { root, laptop, box, outDir } = yield* repos;
+        yield* sh(laptop, ["checkout", "--quiet", "-b", "stray-gitlink"]);
+        const head = yield* sh(laptop, ["rev-parse", "HEAD"]);
+        yield* sh(laptop, ["update-index", "--add", "--cacheinfo", `160000,${head},vendor/stray`]);
+        yield* sh(laptop, ["commit", "--quiet", "-m", "Add stray gitlink"]);
+        const packed = yield* handoff.pack({ cwd: laptop, handoffId: "stray", outDir });
+        yield* sh(box, ["fetch", "--quiet", "origin"]);
+        yield* handoff.apply({
+          repoRoot: box,
+          worktreePath: path.join(root, "stray-checkout"),
+          handoffId: "stray",
+          ...packed,
+        });
+      }),
+    ),
+  );
+
   it.effect("refuses an LFS pointer added to the workspace", () =>
     Effect.scoped(
       Effect.gen(function* () {

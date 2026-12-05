@@ -238,13 +238,18 @@ const make = Effect.gen(function* () {
     const tip = yield* out(input.cwd, ["rev-parse", "HEAD"]);
     yield* requirePortableTree(input.cwd, tip);
     // The bundle carries the superproject only, so edits inside a submodule would be lost.
-    const dirtySubmodule = yield* out(input.cwd, [
-      "submodule",
-      "foreach",
-      "--recursive",
-      "--quiet",
-      "git status --porcelain",
-    ]);
+    // Without a .gitmodules, stray gitlinks make `git submodule` fail, so there is nothing to check.
+    const dirtySubmodule = (yield* fileSystem
+      .exists(path.join(input.cwd, ".gitmodules"))
+      .pipe(Effect.orElseSucceed(() => true)))
+      ? yield* out(input.cwd, [
+          "submodule",
+          "foreach",
+          "--recursive",
+          "--quiet",
+          "git status --porcelain",
+        ])
+      : "";
     if (dirtySubmodule !== "") {
       return yield* new HandoffGitStepError({
         step: "submodule",
@@ -434,24 +439,30 @@ const make = Effect.gen(function* () {
       // By path, so the index is reset without writing the branch someone may have moved since.
       yield* git(input.worktreePath, [...NO_HOOKS, "reset", "--quiet", input.tip, "--", "."]);
       // Submodules are fetched from their own remotes at the commits the snapshot pins.
-      yield* git(input.worktreePath, [
-        ...NO_HOOKS,
-        "submodule",
-        "update",
-        "--init",
-        "--recursive",
-        "--quiet",
-      ]).pipe(
-        Effect.mapError(
-          (cause) =>
-            new HandoffGitStepError({
-              step: "submodule",
-              detail:
-                "A submodule's commit could not be fetched. Push the submodule's commits, then move again.",
-              cause,
-            }),
-        ),
-      );
+      if (
+        yield* fileSystem
+          .exists(path.join(input.worktreePath, ".gitmodules"))
+          .pipe(Effect.orElseSucceed(() => true))
+      ) {
+        yield* git(input.worktreePath, [
+          ...NO_HOOKS,
+          "submodule",
+          "update",
+          "--init",
+          "--recursive",
+          "--quiet",
+        ]).pipe(
+          Effect.mapError(
+            (cause) =>
+              new HandoffGitStepError({
+                step: "submodule",
+                detail:
+                  "A submodule's commit could not be fetched. Push the submodule's commits, then move again.",
+                cause,
+              }),
+          ),
+        );
+      }
       yield* git(input.repoRoot, ["update-ref", "-d", fetched]).pipe(Effect.ignore);
       return { branch, undo: rollback };
       // An interrupted apply is taken back like a failed one.
