@@ -103,12 +103,12 @@ function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
   };
 }
 
-/** Mobile's thread list keeps its two-line look until someone edits the layout. */
+// Fork: mobile rows default to three lines (project, title, branch and machine). Keep this on sync.
 export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
-  top: ["projectIcon", "title:wrap", "time"],
-  middle: [],
-  bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+  top: ["projectIcon", "projectName", "spacer", "time"],
+  middle: ["title:wrap"],
+  bottom: ["branch:wide", "environment:wide", "spacer", "pullRequest", "agents"],
+  hidden: ["terminals", "subagents", "issues"],
   keep: ["middle", "bottom"],
 };
 
