@@ -239,7 +239,9 @@ const make = Effect.gen(function* () {
     yield* requirePortableTree(input.cwd, tip);
     // The bundle carries the superproject only, so edits inside a submodule would be lost.
     // Without a .gitmodules, stray gitlinks make `git submodule` fail, so there is nothing to check.
-    const dirtySubmodule = (yield* fileSystem.exists(path.join(input.cwd, ".gitmodules")))
+    const dirtySubmodule = (yield* fileSystem
+      .exists(path.join(input.cwd, ".gitmodules"))
+      .pipe(Effect.orElseSucceed(() => true)))
       ? yield* out(input.cwd, [
           "submodule",
           "foreach",
@@ -437,7 +439,11 @@ const make = Effect.gen(function* () {
       // By path, so the index is reset without writing the branch someone may have moved since.
       yield* git(input.worktreePath, [...NO_HOOKS, "reset", "--quiet", input.tip, "--", "."]);
       // Submodules are fetched from their own remotes at the commits the snapshot pins.
-      if (yield* fileSystem.exists(path.join(input.worktreePath, ".gitmodules"))) {
+      if (
+        yield* fileSystem
+          .exists(path.join(input.worktreePath, ".gitmodules"))
+          .pipe(Effect.orElseSucceed(() => true))
+      ) {
         yield* git(input.worktreePath, [
           ...NO_HOOKS,
           "submodule",
