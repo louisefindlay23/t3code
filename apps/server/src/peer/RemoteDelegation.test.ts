@@ -912,75 +912,6 @@ const makeLaptop = (
     };
   });
 
-/** The box's own real orchestration (its own in-memory SQLite), with no provider process. */
-const makeBoxState = Effect.gen(function* () {
-  const boxAdapter = {
-    ...adapter,
-    openSession: (input) =>
-      Effect.gen(function* () {
-        const now = yield* DateTime.now;
-        return {
-          instanceId,
-          driver,
-          providerSessionId: input.providerSessionId,
-          providerSession: {
-            id: input.providerSessionId,
-            driver,
-            providerInstanceId: instanceId,
-            status: "ready",
-            cwd: input.runtimePolicy.cwd ?? process.cwd(),
-            model: modelSelection.model,
-            capabilities: CodexProviderCapabilitiesV2,
-            createdAt: now,
-            updatedAt: now,
-            lastError: null,
-          },
-          events: Stream.never,
-          ensureThread: () => Effect.die("unused"),
-          resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
-          startTurn: () => Effect.void,
-          steerTurn: () => Effect.void,
-          interruptTurn: () => Effect.void,
-          respondToRuntimeRequest: () => Effect.void,
-          readThreadSnapshot: () => Effect.die("unused"),
-          rollbackThread: () => Effect.die("unused"),
-          forkThread: () => Effect.die("unused"),
-        };
-      }),
-  } satisfies ProviderAdapter.ProviderAdapterV2["Service"];
-  const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
-  const layerDatabase = Layer.succeedContext(database);
-  const layerOrchestrator = Layer.mergeAll(
-    layerDatabase,
-    ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layer), Layer.provide(layerDatabase)),
-    ProviderReplayHarness.layerWithRegistry(
-      { name: "remote-delegation-box" },
-      ProviderAdapterRegistry.layerFromAdapters([boxAdapter]),
-      { databaseLayer: layerDatabase, runEffectWorker: false },
-    ),
-  ).pipe(
-    Layer.provide(
-      Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
-        offer: () => Effect.void,
-        take: Effect.never,
-      }),
-    ),
-  );
-  const state = yield* ThreadManagement.layer.pipe(
-    Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
-    Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
-    Layer.provideMerge(Layer.merge(layerOrchestrator, ServerSettings.layerTest())),
-    Layer.fresh,
-    Layer.build,
-  );
-  return {
-    threads: Context.get(state, ThreadManagement.ThreadManagementService),
-    orchestrator: Context.get(state, Orchestrator.OrchestratorV2),
-    sink: Context.get(state, EventSink.EventSinkV2),
-    sessions: Context.get(state, ProviderSessionManager.ProviderSessionManagerV2),
-  };
-});
-
 const parentThreadId = ThreadId.make("thread:laptop-parent");
 const parentRunId = RunId.make("run:laptop-parent");
 const parentRootNode = NodeId.make("node:laptop-parent:root");
@@ -1572,6 +1503,111 @@ it.effect("a task naming another driver there never runs its model on the parent
       );
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect(
+  "remote worktree pins the parent commit, replays after it advances and records completion",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const thread = yield* makeBoxThread;
+        const b = yield* serveBox(thread);
+        const offers = yield* SubscriptionRef.make<
+          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        >([]);
+        const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+        const a = yield* makeLaptop(database, offers);
+        yield* linkTo(a.links, b, "auto");
+        yield* seedParent(a);
+
+        const result = yield* a.call("delegate_task", {
+          task: "Run the suite on the box.",
+          target: { environmentId: box.environmentId },
+          isolation: "worktree",
+          clientRequestId: "isolated-parent",
+        });
+        expect(result.isError, JSON.stringify(result.content)).toBe(false);
+        expect(yield* Ref.get(thread.workspaceStrategy)).toEqual({
+          type: "worktree",
+          baseRef: "1111111111111111111111111111111111111111",
+          startFromOrigin: false,
+        });
+        expect(yield* Ref.get(a.resolvedCwd)).toBe("/home/me/app");
+        const delegated = result.structuredContent as { taskId: NodeId };
+        yield* Ref.set(a.parentHead, "2222222222222222222222222222222222222222");
+        const repeated = yield* a.call("delegate_task", {
+          task: "Run the suite on the box.",
+          target: { environmentId: box.environmentId },
+          isolation: "worktree",
+          clientRequestId: "isolated-parent",
+        });
+        expect(repeated.isError, JSON.stringify(repeated.content)).toBe(false);
+        expect(repeated.structuredContent).toMatchObject({ taskId: delegated.taskId });
+        expect((yield* Ref.get(thread.workspaceStrategy))?.type).toBe("worktree");
+        expect(yield* Ref.get(thread.workspaceStrategy)).toMatchObject({
+          baseRef: "1111111111111111111111111111111111111111",
+        });
+        expect((yield* a.orchestrator.getThreadProjection(parentThreadId)).subagents).toHaveLength(
+          1,
+        );
+        yield* Ref.set(thread.reply, "Worktree checks passed.");
+        yield* Ref.set(thread.status, "completed");
+        yield* Deferred.succeed(thread.finished, undefined);
+        expect(yield* taskResult(a, delegated.taskId)).toMatchObject({
+          status: "completed",
+          result: "Worktree checks passed.",
+        });
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect.each(["missing-parent", "missing-destination"] as const)(
+  "remote worktree fails without a checkout fallback: %s",
+  (missing) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const thread = yield* makeBoxThread;
+        yield* Ref.set(thread.knownBases, ["2222222222222222222222222222222222222222"]);
+        const b = yield* serveBox(thread);
+        const offers = yield* SubscriptionRef.make<
+          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        >([]);
+        const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+        const a = yield* makeLaptop(database, offers);
+        yield* linkTo(a.links, b, "auto");
+        yield* seedParent(a);
+        if (missing === "missing-parent") yield* Ref.set(a.parentHead, null);
+        const input = {
+          task: "Run the suite on the box.",
+          target: { environmentId: box.environmentId },
+          isolation: "worktree",
+          clientRequestId: "fetch-before-delegate",
+        };
+        const result = yield* a.call("delegate_task", input);
+        expect(result.isError).toBe(true);
+        expect(JSON.stringify(result.content)).toContain(
+          missing === "missing-parent"
+            ? "Unable to resolve the parent checkout commit"
+            : "does not resolve to a commit",
+        );
+        expect(yield* Ref.get(thread.launched)).toBeNull();
+        expect((yield* a.orchestrator.getThreadProjection(parentThreadId)).subagents).toHaveLength(
+          0,
+        );
+        if (missing === "missing-destination") {
+          yield* Ref.set(thread.knownBases, [
+            "1111111111111111111111111111111111111111",
+            "2222222222222222222222222222222222222222",
+          ]);
+          const afterFetch = yield* a.call("delegate_task", input);
+          expect(afterFetch.isError, JSON.stringify(afterFetch.content)).toBe(false);
+          expect(yield* Ref.get(thread.workspaceStrategy)).toMatchObject({
+            baseRef: "1111111111111111111111111111111111111111",
+            startFromOrigin: false,
+          });
+        }
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
 it.effect("follows an open task again after the laptop restarts", () =>
