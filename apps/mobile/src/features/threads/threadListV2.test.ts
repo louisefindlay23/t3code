@@ -76,7 +76,6 @@ describe("filterThreadListV2ConnectedThreads", () => {
   });
 });
 
-
 describe("layoutThreadListV2RowMenuActions", () => {
   const actions = (...ids: string[]): MenuAction[] => ids.map((id) => ({ id, title: id }));
   const leafIds = (items: readonly MenuAction[]): string[] =>
@@ -835,7 +834,6 @@ describe("pending mobile thread moves", () => {
       ),
     ).toBeNull();
   });
-
 });
 
 describe("thread drag destinations", () => {

@@ -30,7 +30,6 @@ import {
   resolveMacPasskeySigningConfigurationIfConfigured,
   resolveMergedStageDependencies,
   pinStageDependenciesToPatchedVersions,
-  resolveBuildOptions,
   stageWslRuntimeArchive,
   validateLinuxPackagedPayload,
   validateMacPackagedPayload,
@@ -1093,4 +1092,3 @@ it("pins staged dependency specs to their patched package versions", () => {
     },
   );
 });
-

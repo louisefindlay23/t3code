@@ -2215,6 +2215,7 @@ it.effect("Stop reaches the provider while a steer on the same turn is still run
             ProviderAdapterRegistry.layerFromAdapters([blockingSteerAdapter]),
             { databaseLayer: layerDatabase, runEffectWorker: false },
           ),
+          Layer.mock(ProjectService.ProjectService)({ listAgents: () => Effect.succeed([]) }),
         ),
       ),
       Layer.provideMerge(ServerSettings.layerTest()),

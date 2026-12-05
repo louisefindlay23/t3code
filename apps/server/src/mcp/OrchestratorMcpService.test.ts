@@ -3646,7 +3646,6 @@ describe("OrchestratorMcpService provider resolution", () => {
         assert.equal(listed.tasks[0]?.webhookUrl, undefined);
       }),
     );
-
   });
 
   describe("the base branch of an unbound scheduled task", () => {

@@ -338,5 +338,4 @@ describe("resolveRestoredRetry", () => {
     ).toBe("https://github.com/pingdotgg/t3code/releases/tag/v1.1.0");
     expect(describeUpdateEverything({ ...base, localVersion: null }).releaseUrl).toBeNull();
   });
-
 });
