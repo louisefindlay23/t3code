@@ -188,6 +188,7 @@ function makeHarness(options: HarnessOptions = {}) {
     listPage: () => Effect.succeed({ projects: [], nextCursor: null }),
     getShell: () => Effect.die("unused"),
     listShells: () => Effect.die("unused"),
+    topologyRevision: Effect.succeed(0),
   });
   const layerThreadManagement = ThreadManagement.layer.pipe(
     Layer.provide(layerOrchestrator),
