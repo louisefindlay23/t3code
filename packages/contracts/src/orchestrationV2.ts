@@ -2678,6 +2678,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   title: Schema.optionalKey(OrchestrationV2ThreadShell.fields.title),
   providerInstanceId: Schema.optionalKey(OrchestrationV2ThreadShell.fields.providerInstanceId),
   modelSelection: Schema.optionalKey(OrchestrationV2ThreadShell.fields.modelSelection),
+  agentId: Schema.optionalKey(OrchestrationV2ThreadShell.fields.agentId),
   runtimeMode: Schema.optionalKey(OrchestrationV2ThreadShell.fields.runtimeMode),
   interactionMode: Schema.optionalKey(OrchestrationV2ThreadShell.fields.interactionMode),
   branch: Schema.optionalKey(OrchestrationV2ThreadShell.fields.branch),

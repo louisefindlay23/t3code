@@ -199,6 +199,7 @@ interface StartThreadBootstrap {
   readonly existingThread?: {
     readonly projectId: ProjectId;
     readonly title: string;
+    readonly agentId?: AgentId | null;
   };
   readonly prepareWorktree?: {
     readonly requireWorktree?: boolean;

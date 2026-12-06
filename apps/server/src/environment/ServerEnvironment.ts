@@ -334,7 +334,9 @@ export const make = Effect.gen(function* () {
     agentActivityPublishing: Effect.all([
       readAgentActivityPublishingActive(secrets),
       directApns.isConfigured,
-    ]).pipe(Effect.map(([relayPublishing, directPublishing]) => relayPublishing || directPublishing)),
+    ]).pipe(
+      Effect.map(([relayPublishing, directPublishing]) => relayPublishing || directPublishing),
+    ),
     alwaysOn: readAlwaysOn(secrets),
   });
   type RuntimeFields = Effect.Success<typeof readRuntimeFields>;

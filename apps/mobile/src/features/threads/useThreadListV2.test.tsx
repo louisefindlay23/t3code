@@ -22,7 +22,13 @@ vi.mock("../../state/threads", () => ({
 }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: undefined }));
 vi.mock("../../state/workspace", () => {
-  const environments = ["environment-1", "environment-2"].map((environmentId) => ({
+  const environments = [
+    "environment-1",
+    "environment-2",
+    ...Array.from({ length: 12 }, (_, index) => `host-${String(index + 1).padStart(2, "0")}`),
+    'env:alpha,beta\n["1"]',
+    'env:gamma:delta\n["2"]',
+  ].map((environmentId) => ({
     environmentId,
     connectionState: "connected",
   }));

@@ -1625,6 +1625,7 @@ export function useComposerSend(input: ComposerSendInput) {
                     existingThread: {
                       projectId: activeProject.id,
                       title: activeThread.title,
+                      ...(ctxSelectedAgentId === undefined ? {} : { agentId: ctxSelectedAgentId }),
                     },
                   }),
               ...(baseBranchForWorktree
