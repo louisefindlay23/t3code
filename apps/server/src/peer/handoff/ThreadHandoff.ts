@@ -193,6 +193,29 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const listRemoteProjects = Effect.fn("ThreadHandoff.listRemoteProjects")(function* (
+    scope: McpInvocationContext.McpThreadInvocationScope,
+    environmentId: EnvironmentId,
+  ) {
+    const all: Array<
+      ThreadHandoffProjectChoice & {
+        readonly repositoryIdentity?: { readonly canonicalKey: string } | null | undefined;
+      }
+    > = [];
+    let cursor: number | null = 0;
+    while (cursor !== null) {
+      const page: {
+        readonly projects: typeof all;
+        readonly nextCursor: number | null;
+      } = yield* forwarding
+        .call(scope, ProjectToolkit.tools.t3_project_list, environmentId, { limit: 100, cursor })
+        .pipe(Effect.mapError(fromRemote));
+      all.push(...page.projects);
+      cursor = page.nextCursor;
+    }
+    return all;
+  });
+
   const inspectRemoteProject = Effect.fn("ThreadHandoff.inspectRemoteProject")(function* (
     scope: McpInvocationContext.McpThreadInvocationScope,
     environmentId: EnvironmentId,
@@ -215,24 +238,13 @@ const make = Effect.gen(function* () {
       } as const;
     }
     const matchesById = new Map<ProjectId, ThreadHandoffProjectChoice>();
-    let cursor: number | null = 0;
-    while (cursor !== null) {
-      const page: {
-        readonly projects: ReadonlyArray<
-          ThreadHandoffProjectChoice & {
-            readonly repositoryIdentity?: { readonly canonicalKey: string } | null | undefined;
-          }
-        >;
-        readonly nextCursor: number | null;
-      } = yield* forwarding
-        .call(scope, ProjectToolkit.tools.t3_project_list, environmentId, { limit: 100, cursor })
-        .pipe(Effect.mapError(fromRemote));
-      for (const { id, title, workspaceRoot, repositoryIdentity } of page.projects) {
-        if (repositoryIdentity?.canonicalKey === key) {
-          matchesById.set(id, { id, title, workspaceRoot });
-        }
+    for (const { id, title, workspaceRoot, repositoryIdentity } of yield* listRemoteProjects(
+      scope,
+      environmentId,
+    )) {
+      if (repositoryIdentity?.canonicalKey === key) {
+        matchesById.set(id, { id, title, workspaceRoot });
       }
-      cursor = page.nextCursor;
     }
     const matches = [...matchesById.values()];
     if (matches.length === 1) return { projectId: matches[0]!.id, reason: null } as const;
@@ -383,7 +395,22 @@ const make = Effect.gen(function* () {
         Effect.map(Option.getOrUndefined),
         Effect.orElseSucceed(() => undefined),
       );
-      const cwd = thread.worktreePath ?? project?.workspaceRoot;
+      // A project picked by hand that holds a different repository gets the conversation alone.
+      const sourceKey =
+        project === undefined
+          ? undefined
+          : (yield* repositoryIdentities.resolve(project.workspaceRoot))?.canonicalKey;
+      const target =
+        handoff.projectId === undefined
+          ? undefined
+          : (yield* listRemoteProjects(scope, handoff.environmentId)).find(
+              (candidate) => candidate.id === projectId,
+            );
+      const conversationOnly =
+        target !== undefined &&
+        sourceKey !== undefined &&
+        target.repositoryIdentity?.canonicalKey !== sourceKey;
+      const cwd = conversationOnly ? undefined : (thread.worktreePath ?? project?.workspaceRoot);
       const tempDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-handoff-" }).pipe(
         Effect.mapError(
           () =>
