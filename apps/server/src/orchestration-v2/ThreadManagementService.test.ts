@@ -669,6 +669,7 @@ it.effect("a run's delegated work does not include a message queued behind it", 
       ),
       Layer.provide(ServerSettings.layerTest()),
       Layer.provide(layerReceiptsTest),
+      Layer.provide(layerProjectServiceTest),
     );
     const service = yield* ThreadManagementService.ThreadManagementService.pipe(
       Effect.provide(layerTest),
@@ -760,6 +761,7 @@ it.effect("a run's delegated work follows its task results into later runs, not 
       ),
       Layer.provide(ServerSettings.layerTest()),
       Layer.provide(layerReceiptsTest),
+      Layer.provide(layerProjectServiceTest),
     );
     const service = yield* ThreadManagementService.ThreadManagementService.pipe(
       Effect.provide(layerTest),
