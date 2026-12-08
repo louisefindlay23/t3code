@@ -22916,5 +22916,29 @@
   "264806ac72c9de8f": "Hela datorn stängs av. Agenter som körs stoppas och osparat arbete i andra appar går förlorat.",
   "88b0ed8ff2cb15c4": "Stäng av",
   "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön."
+  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
+  "ac394f6deec83b74": "Den här sidan är öppen i ett annat T3 Code-fönster.",
+  "b3af17a6d83be2d6": "Visa här",
+  "957eba58a87e9277": "Nytt fönster",
+  "4f30e7eaee3e0e5e": "Byt namn på fönstret",
+  "aba7d68e1469e133": "Öppna tråd i nytt fönster",
+  "251970aaab9d3e6a": "Öppna i nytt fönster",
+  "3088ddad6ba6eb17": "Ett annat fönster fortsatte ändra katalogen.",
+  "f967ee89c608ba8a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["En bild sparades fortfarande i ett annat fönster och kunde inte återställas."],
+        "other": [
+          ["count"],
+          " bilder sparades fortfarande i ett annat fönster och kunde inte återställas."
+        ]
+      }
+    ]
+  ],
+  "dd7cd91fa488190b": "Fönsternamn",
+  "95fc76cd6ba75be8": "Byt namn på fönster",
+  "b60d4e62c1a607cf": "Namnet ersätter den öppna trådens titel som fönstrets titel. Lämna det tomt för att följa tråden igen.",
+  "c14c90b408f7c565": "Använd trådens titel"
 }

@@ -23067,5 +23067,29 @@
   "264806ac72c9de8f": "Todo el equipo se apaga. Los agentes en ejecución se detienen y se pierde el trabajo sin guardar en otras apps.",
   "88b0ed8ff2cb15c4": "Apagar",
   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
-  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
+  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
+  "ac394f6deec83b74": "Esta página está abierta en otra ventana de T3 Code.",
+  "b3af17a6d83be2d6": "Mostrar aquí",
+  "957eba58a87e9277": "Nueva ventana",
+  "4f30e7eaee3e0e5e": "Cambiar nombre de la ventana",
+  "aba7d68e1469e133": "Abrir hilo en una ventana nueva",
+  "251970aaab9d3e6a": "Abrir en una ventana nueva",
+  "3088ddad6ba6eb17": "Otra ventana siguió modificando el catálogo.",
+  "f967ee89c608ba8a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Una imagen aún se estaba guardando en otra ventana y no se pudo restaurar."],
+        "other": [
+          ["count"],
+          " imágenes aún se estaban guardando en otra ventana y no se pudieron restaurar."
+        ]
+      }
+    ]
+  ],
+  "dd7cd91fa488190b": "Nombre de la ventana",
+  "95fc76cd6ba75be8": "Cambiar nombre de la ventana",
+  "b60d4e62c1a607cf": "El nombre reemplaza el título del hilo abierto como título de esta ventana. Déjalo en blanco para volver a seguir el hilo.",
+  "c14c90b408f7c565": "Usar el título del hilo"
 }

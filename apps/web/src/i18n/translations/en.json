@@ -22781,5 +22781,32 @@
   "264806ac72c9de8f": "The whole machine powers off. Running agents stop, and unsaved work in other apps on it is lost.",
   "88b0ed8ff2cb15c4": "Shut Down",
   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
+  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
+  "ac394f6deec83b74": "This page is open in another T3 Code window.",
+  "b3af17a6d83be2d6": "Show here",
+  "957eba58a87e9277": "New window",
+  "4f30e7eaee3e0e5e": "Rename window",
+  "aba7d68e1469e133": "Open thread in new window",
+  "251970aaab9d3e6a": "Open in new window",
+  "3088ddad6ba6eb17": "Another window kept changing the catalog.",
+  "f967ee89c608ba8a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " image was still being saved in another window and could not be restored."
+        ],
+        "other": [
+          ["count"],
+          " images were still being saved in another window and could not be restored."
+        ]
+      }
+    ]
+  ],
+  "dd7cd91fa488190b": "Window name",
+  "95fc76cd6ba75be8": "Rename window",
+  "b60d4e62c1a607cf": "The name replaces the open thread's title as this window's title. Leave it blank to follow the thread again.",
+  "c14c90b408f7c565": "Use thread title"
 }

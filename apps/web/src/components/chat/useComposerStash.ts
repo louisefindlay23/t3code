@@ -89,6 +89,8 @@ export interface QueuedMessageStashMove {
   readonly unstash: () => void;
   readonly clearComposer: () => void;
 }
+// Stash entries whose images this window is encoding, across all of its composers.
+const encodingEntryIdsHere = new Set<string>();
 
 /**
  * The prompt stash: saving the draft aside, restoring or deleting an entry, the badge pulse,
@@ -533,6 +535,20 @@ export function useComposerStash(input: {
         ),
       );
     }
+    // The encoding window reports its own unattached images; this covers one that closed or failed.
+    if (entry.pendingImageCount && !encodingEntryIdsHere.has(entry.id)) {
+      missingImageReasons.push(
+        m(
+          msg`${plural(
+            { count: entry.pendingImageCount },
+            {
+              one: part`${{ count: entry.pendingImageCount }} image was still being saved in another window and could not be restored.`,
+              other: part`${{ count: entry.pendingImageCount }} images were still being saved in another window and could not be restored.`,
+            },
+          )}`,
+        ),
+      );
+    }
     if (unrestoredImageNames.length > 0) {
       missingImageReasons.push(
         m(
@@ -858,7 +874,11 @@ export function useComposerStash(input: {
         });
       }
     };
-    await stashAndEncode().finally(() => stashInFlightRef.current.delete(snapshotKey));
+    encodingEntryIdsHere.add(entryId);
+    await stashAndEncode().finally(() => {
+      stashInFlightRef.current.delete(snapshotKey);
+      encodingEntryIdsHere.delete(entryId);
+    });
   };
   const stashCurrentPromptStable = useStableCallback(stashCurrentPrompt);
 

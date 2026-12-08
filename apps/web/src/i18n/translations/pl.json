@@ -24708,5 +24708,29 @@
   "264806ac72c9de8f": "Cały komputer zostanie wyłączony. Działający agenci się zatrzymają, a niezapisana praca w innych aplikacjach przepadnie.",
   "88b0ed8ff2cb15c4": "Wyłącz",
   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
-  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
+  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
+  "ac394f6deec83b74": "Ta strona jest otwarta w innym oknie T3 Code.",
+  "b3af17a6d83be2d6": "Pokaż tutaj",
+  "957eba58a87e9277": "Nowe okno",
+  "4f30e7eaee3e0e5e": "Zmień nazwę okna",
+  "aba7d68e1469e133": "Otwórz wątek w nowym oknie",
+  "251970aaab9d3e6a": "Otwórz w nowym oknie",
+  "3088ddad6ba6eb17": "Inne okno wciąż zmieniało katalog.",
+  "f967ee89c608ba8a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Jeden obraz był jeszcze zapisywany w innym oknie i nie udało się go przywrócić."],
+        "other": [
+          ["count"],
+          " obrazów było jeszcze zapisywanych w innym oknie i nie udało się ich przywrócić."
+        ]
+      }
+    ]
+  ],
+  "dd7cd91fa488190b": "Nazwa okna",
+  "95fc76cd6ba75be8": "Zmień nazwę okna",
+  "b60d4e62c1a607cf": "Nazwa zastępuje tytuł otwartego wątku jako tytuł tego okna. Pozostaw puste, aby znów używać tytułu wątku.",
+  "c14c90b408f7c565": "Użyj tytułu wątku"
 }

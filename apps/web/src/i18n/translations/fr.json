@@ -23178,5 +23178,31 @@
   "264806ac72c9de8f": "Toute la machine s’éteint. Les agents en cours s’arrêtent et le travail non enregistré dans d’autres apps est perdu.",
   "88b0ed8ff2cb15c4": "Éteindre",
   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
-  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
+  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
+  "ac394f6deec83b74": "Cette page est ouverte dans une autre fenêtre T3 Code.",
+  "b3af17a6d83be2d6": "Afficher ici",
+  "957eba58a87e9277": "Nouvelle fenêtre",
+  "4f30e7eaee3e0e5e": "Renommer la fenêtre",
+  "aba7d68e1469e133": "Ouvrir le fil dans une nouvelle fenêtre",
+  "251970aaab9d3e6a": "Ouvrir dans une nouvelle fenêtre",
+  "3088ddad6ba6eb17": "Une autre fenêtre a continué à modifier le catalogue.",
+  "f967ee89c608ba8a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Une image était encore en cours d’enregistrement dans une autre fenêtre et n’a pas pu être restaurée."
+        ],
+        "other": [
+          ["count"],
+          " images étaient encore en cours d’enregistrement dans une autre fenêtre et n’ont pas pu être restaurées."
+        ]
+      }
+    ]
+  ],
+  "dd7cd91fa488190b": "Nom de la fenêtre",
+  "95fc76cd6ba75be8": "Renommer la fenêtre",
+  "b60d4e62c1a607cf": "Le nom remplace le titre du fil ouvert comme titre de cette fenêtre. Laissez-le vide pour suivre à nouveau le fil.",
+  "c14c90b408f7c565": "Utiliser le titre du fil"
 }
