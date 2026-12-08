@@ -36,7 +36,7 @@ function recordEffect(action: string) {
 }
 
 vi.mock("../commandPaletteBus", () => ({ openCommandPalette: vi.fn() }));
-vi.mock("../components/CustomSnoozeDialog", () => ({ requestCustomSnooze: vi.fn() }));
+vi.mock("../components/customSnoozeDialogStore", () => ({ requestCustomSnooze: vi.fn() }));
 vi.mock("../components/MoveThreadDialog", () => ({ openMoveThread: vi.fn() }));
 vi.mock("../rpc/atomRegistry", () => ({ appAtomRegistry: { get: () => [] } }));
 vi.mock("react", () => ({

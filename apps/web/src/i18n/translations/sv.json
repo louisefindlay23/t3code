@@ -7660,6 +7660,7 @@
   "875970433cb2726c": "Namn på enhetsflik",
   "7ce4f5a680529296": [["title"], ", ", ["state"]],
   "21eea487049664c8": "Öppna i huvudvyn",
+  "5ecf4ad2b003c0c6": "Håll öppen",
   "c8f1a564df775b96": "Byt namn",
   "59ae8adc37d6edc8": "Duplicera",
   "0d1065ad89bd06ba": "Stäng markerade flikar",
@@ -8553,7 +8554,6 @@
   "a63790d180d14271": "Generera om titel",
   "9d28d58651b90271": "Markera som oläst",
   "37217296b2d03faf": "Flytta till projekt…",
-  "73b1134b02efda15": "Fortsätt på en annan dator…",
   "c3f232dde5df8094": "Visa alla projekt",
   "67e4f470a455ad23": ["Filtrera efter ", ["project"]],
   "be9c6f9e4e9bd781": "Gör om till projekt",
@@ -9323,6 +9323,7 @@
   "9e1e62e0dcb6c4a6": "Citera markeringen i inmatningsfältet",
   "3f14c9a413fb5094": "Korta ned markeringen",
   "66181bbbc33b88fc": "Citera",
+  "b6b373dd217d8ca9": "Fråga i sidochatt",
   "b4e94c16db1d9373": "subagent",
   "a296bc3c238859b9": "kommando",
   "b6ef047cb7b6c0dd": "övervakare",
@@ -12441,6 +12442,7 @@
   ],
   "8b66f7a0e87bdd36": "Anpassa bredd",
   "7a7a8dede71dc0db": "Sök i PDF",
+  "00599d4c3d46849e": "Sök i filen",
   "c1c52ebba3cc943a": "Nästa matchande sida",
   "b2c0f3e7631946a4": "Läser in bild…",
   "d97b3b273277772c": "Anpassa bild",
@@ -13033,7 +13035,7 @@
   "df94c015517e1027": "Konfigurera en agent",
   "1f8486f9b5a75976": "Det gick inte att spara användningsåtkomsten",
   "76b95046237ec3d3": ["Kunde inte kontrollera projekt. ", ["error"]],
-  "86035892a3da1db2": [
+  "9af3044441db5f02": [
     [
       "count",
       "plural",
@@ -22903,7 +22905,16 @@
   "3e1db1db691c303c": "Stäng av datorn…",
   "534daf6ed1d79502": ["Stänger av ", ["label"]],
   "280175410ce86075": ["Kunde inte stänga av ", ["label"]],
-  "bf115dc1cfeb49b9": ["Stänga av ", { "i": 1, "v": "v" }, "?"],
+  "bf115dc1cfeb49b9": [
+    "Stänga av ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
   "264806ac72c9de8f": "Hela datorn stängs av. Agenter som körs stoppas och osparat arbete i andra appar går förlorat.",
-  "88b0ed8ff2cb15c4": "Stäng av"
+  "88b0ed8ff2cb15c4": "Stäng av",
+  "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
+  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön."
 }

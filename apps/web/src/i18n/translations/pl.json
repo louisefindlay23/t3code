@@ -8490,6 +8490,7 @@
   "875970433cb2726c": "Nazwa karty urządzenia",
   "7ce4f5a680529296": [["title"], ", ", ["state"]],
   "21eea487049664c8": "Otwórz w widoku głównym",
+  "5ecf4ad2b003c0c6": "Pozostaw otwartą",
   "c8f1a564df775b96": "Zmień nazwę",
   "59ae8adc37d6edc8": "Duplikuj",
   "0d1065ad89bd06ba": "Zamknij wybrane karty",
@@ -9510,7 +9511,6 @@
   "a63790d180d14271": "Wygeneruj ponownie tytuł",
   "9d28d58651b90271": "Oznacz jako nieprzeczytane",
   "37217296b2d03faf": "Przenieś do projektu…",
-  "73b1134b02efda15": "Kontynuuj na innym komputerze…",
   "c3f232dde5df8094": "Pokaż wszystkie projekty",
   "67e4f470a455ad23": ["Filtruj według ", ["project"]],
   "be9c6f9e4e9bd781": "Przekształć w projekt",
@@ -10326,6 +10326,7 @@
   "9e1e62e0dcb6c4a6": "Zacytuj zaznaczenie w kompozytorze",
   "3f14c9a413fb5094": "Skróć zaznaczenie",
   "66181bbbc33b88fc": "Zacytuj",
+  "b6b373dd217d8ca9": "Zapytaj w czacie bocznym",
   "b4e94c16db1d9373": "subagent",
   "a296bc3c238859b9": "polecenie",
   "b6ef047cb7b6c0dd": "monitor",
@@ -13571,6 +13572,7 @@
   ],
   "8b66f7a0e87bdd36": "Dopasuj szerokość",
   "7a7a8dede71dc0db": "Znajdź w pliku PDF",
+  "00599d4c3d46849e": "Znajdź w pliku",
   "c1c52ebba3cc943a": "Następna pasująca strona",
   "b2c0f3e7631946a4": "Wczytywanie obrazu…",
   "d97b3b273277772c": "Dopasuj obraz",
@@ -14182,7 +14184,7 @@
   "df94c015517e1027": "Skonfiguruj agenta",
   "1f8486f9b5a75976": "Nie udało się zapisać dostępu do użycia",
   "76b95046237ec3d3": ["Nie udało się sprawdzić projektów. ", ["error"]],
-  "86035892a3da1db2": [
+  "9af3044441db5f02": [
     [
       "count",
       "plural",
@@ -24695,7 +24697,16 @@
   "3e1db1db691c303c": "Wyłącz komputer…",
   "534daf6ed1d79502": ["Wyłączanie: ", ["label"]],
   "280175410ce86075": ["Nie udało się wyłączyć: ", ["label"]],
-  "bf115dc1cfeb49b9": ["Wyłączyć ", { "i": 1, "v": "v" }, "?"],
+  "bf115dc1cfeb49b9": [
+    "Wyłączyć ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
   "264806ac72c9de8f": "Cały komputer zostanie wyłączony. Działający agenci się zatrzymają, a niezapisana praca w innych aplikacjach przepadnie.",
-  "88b0ed8ff2cb15c4": "Wyłącz"
+  "88b0ed8ff2cb15c4": "Wyłącz",
+  "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
+  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
 }
