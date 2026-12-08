@@ -23050,5 +23050,11 @@
   "15cf1e5f6faf65ee": "Ninguna voz coincide.",
   "466fedece1f482ae": "Modelo",
   "b04d07a7e53f477b": "El modelo de OpenRouter que transcribe tu dictado.",
-  "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs",
+  "3e1db1db691c303c": "Apagar equipo…",
+  "534daf6ed1d79502": ["Apagando ", ["label"]],
+  "280175410ce86075": ["No se pudo apagar ", ["label"]],
+  "bf115dc1cfeb49b9": ["¿Apagar ", { "i": 1, "v": "v" }, "?"],
+  "264806ac72c9de8f": "Todo el equipo se apaga. Los agentes en ejecución se detienen y se pierde el trabajo sin guardar en otras apps.",
+  "88b0ed8ff2cb15c4": "Apagar"
 }

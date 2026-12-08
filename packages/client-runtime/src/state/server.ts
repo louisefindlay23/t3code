@@ -2533,6 +2533,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:signal-process",
       tag: WS_METHODS.serverSignalProcess,
     }),
+    shutdownHost: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:shutdown-host",
+      tag: WS_METHODS.serverShutdownHost,
+    }),
     upsertScheduledTask: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:scheduled-task:upsert",
       tag: WS_METHODS.scheduledTasksUpsert,

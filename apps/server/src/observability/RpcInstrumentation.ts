@@ -118,6 +118,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverGetUsageSummary]: "server",
   [WS_METHODS.serverRefreshUsageRates]: "server",
   [WS_METHODS.serverSignalProcess]: "server",
+  [WS_METHODS.serverShutdownHost]: "server",
   [WS_METHODS.serverReportClientActivity]: "server",
   [WS_METHODS.notificationsRegisterDevice]: "server",
   [WS_METHODS.notificationsUnregisterDevice]: "server",

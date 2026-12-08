@@ -23161,5 +23161,11 @@
   "15cf1e5f6faf65ee": "Aucune voix ne correspond.",
   "466fedece1f482ae": "Modèle",
   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
-  "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
+  "3e1db1db691c303c": "Éteindre la machine…",
+  "534daf6ed1d79502": ["Extinction de ", ["label"]],
+  "280175410ce86075": ["Impossible d’éteindre ", ["label"]],
+  "bf115dc1cfeb49b9": ["Éteindre ", { "i": 1, "v": "v" }, " ?"],
+  "264806ac72c9de8f": "Toute la machine s’éteint. Les agents en cours s’arrêtent et le travail non enregistré dans d’autres apps est perdu.",
+  "88b0ed8ff2cb15c4": "Éteindre"
 }
