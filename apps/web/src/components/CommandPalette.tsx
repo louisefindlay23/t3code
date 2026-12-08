@@ -76,6 +76,7 @@ import {
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
+  AppWindowIcon,
   MessageSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
@@ -167,6 +168,8 @@ import {
   startNewThreadFromContext,
   threadHasStarted,
 } from "../lib/chatThreadActions";
+import { openAppWindow, openThreadInNewWindow } from "../lib/openAppWindow";
+import { canRenameWindow, openRenameWindowDialog } from "./desktop/RenameWindowDialog";
 import {
   appendBrowsePathSegment,
   findProjectByPath,
@@ -1704,6 +1707,45 @@ function OpenCommandPaletteDialog(props: {
       icon: <LinkIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "thread.copyReference",
       run: copyActiveThreadReference,
+    });
+  }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:new-window",
+    searchTerms: ["new window", "window", "open"],
+    title: gt`New window`,
+    icon: <AppWindowIcon className={ITEM_ICON_CLASS} />,
+    shortcutCommand: "window.new",
+    run: async () => {
+      openAppWindow();
+    },
+  });
+  if (canRenameWindow()) {
+    actionItems.push({
+      kind: "action",
+      value: "action:rename-window",
+      searchTerms: ["rename window", "window", "name", "title"],
+      title: gt`Rename window`,
+      icon: <AppWindowIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "window.rename",
+      run: async () => {
+        openRenameWindowDialog();
+      },
+    });
+  }
+  if (activeThread) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:open-thread-in-new-window",
+      searchTerms: ["new window", "window", "open", "thread", "pop out"],
+      title: gt`Open thread in new window`,
+      icon: <AppWindowIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "thread.openInNewWindow",
+      run: async () => {
+        openThreadInNewWindow(threadRef);
+      },
     });
   }
 

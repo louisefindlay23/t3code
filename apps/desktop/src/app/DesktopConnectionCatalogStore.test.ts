@@ -114,7 +114,7 @@ describe("DesktopConnectionCatalogStore", () => {
         const store = yield* DesktopConnectionCatalogStore.DesktopConnectionCatalogStore;
         const catalog = '{"schemaVersion":1,"targets":[]}';
 
-        assert.isTrue(yield* store.set(catalog));
+        assert.strictEqual(yield* store.set(catalog, null), "saved");
         assert.deepStrictEqual(yield* store.get, Option.some(catalog));
       }),
     ),
@@ -124,7 +124,7 @@ describe("DesktopConnectionCatalogStore", () => {
     withStore(
       Effect.gen(function* () {
         const store = yield* DesktopConnectionCatalogStore.DesktopConnectionCatalogStore;
-        assert.isFalse(yield* store.set("{}"));
+        assert.strictEqual(yield* store.set("{}", null), "unavailable");
         assert.deepStrictEqual(yield* store.get, Option.none());
       }),
       false,
@@ -261,7 +261,7 @@ describe("DesktopConnectionCatalogStore", () => {
       );
       const stateDir = path.join(baseDir, "userdata");
       const catalogPath = path.join(stateDir, "connection-catalog.json");
-      assert.isTrue(yield* store.set('{"schemaVersion":1,"targets":[]}'));
+      assert.strictEqual(yield* store.set('{"schemaVersion":1,"targets":[]}', null), "saved");
       const original = yield* fileSystem.readFileString(catalogPath);
       yield* Ref.set(key, "regenerated-key");
 
@@ -283,7 +283,7 @@ describe("DesktopConnectionCatalogStore", () => {
       assert.equal((yield* findBackups).length, 1);
 
       const fresh = '{"schemaVersion":1,"targets":[],"profiles":[]}';
-      assert.isTrue(yield* store.set(fresh));
+      assert.strictEqual(yield* store.set(fresh, null), "saved");
       assert.deepStrictEqual(yield* store.get, Option.some(fresh));
       assert.equal((yield* findBackups).length, 1);
     }).pipe(Effect.provide(NodeServices.layer)),
@@ -309,15 +309,13 @@ describe("DesktopConnectionCatalogStore", () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const store = yield* DesktopConnectionCatalogStore.DesktopConnectionCatalogStore;
         const catalogPath = path.join(environment.stateDir, "connection-catalog.json");
-        assert.isTrue(
-          yield* store.set(
-            '{"schemaVersion":1,"targets":[{"_tag":"FutureConnectionTarget","environmentId":"remote"}],"profiles":[],"credentials":[],"remoteDpopTokens":[],"disabledEnvironmentIds":[]}',
-          ),
-        );
+        const future =
+          '{"schemaVersion":1,"targets":[{"_tag":"FutureConnectionTarget","environmentId":"remote"}],"profiles":[],"credentials":[],"remoteDpopTokens":[],"disabledEnvironmentIds":[]}';
+        assert.strictEqual(yield* store.set(future, null), "saved");
         const original = yield* fileSystem.readFileString(catalogPath);
 
         yield* store.get;
-        assert.isTrue(yield* store.set(emptyCatalog));
+        assert.strictEqual(yield* store.set(emptyCatalog, future), "saved");
 
         assert.isNotEmpty(yield* savedFilesHolding(environment.stateDir, original));
       }),

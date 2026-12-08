@@ -23141,5 +23141,31 @@
   "264806ac72c9de8f": "Der ganze Rechner wird ausgeschaltet. Laufende Agenten stoppen, und ungespeicherte Arbeit in anderen Apps darauf geht verloren.",
   "88b0ed8ff2cb15c4": "Herunterfahren",
   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
-  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
+  "ac394f6deec83b74": "Diese Seite ist in einem anderen T3 Code-Fenster geöffnet.",
+  "b3af17a6d83be2d6": "Hier anzeigen",
+  "957eba58a87e9277": "Neues Fenster",
+  "4f30e7eaee3e0e5e": "Fenster umbenennen",
+  "aba7d68e1469e133": "Thread in neuem Fenster öffnen",
+  "251970aaab9d3e6a": "In neuem Fenster öffnen",
+  "3088ddad6ba6eb17": "Ein anderes Fenster hat den Katalog ständig geändert.",
+  "f967ee89c608ba8a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Ein Bild wurde noch in einem anderen Fenster gespeichert und konnte nicht wiederhergestellt werden."
+        ],
+        "other": [
+          ["count"],
+          " Bilder wurden noch in einem anderen Fenster gespeichert und konnten nicht wiederhergestellt werden."
+        ]
+      }
+    ]
+  ],
+  "dd7cd91fa488190b": "Fenstername",
+  "95fc76cd6ba75be8": "Fenster umbenennen",
+  "b60d4e62c1a607cf": "Der Name ersetzt den Titel des geöffneten Threads als Titel dieses Fensters. Lass ihn leer, um wieder dem Thread zu folgen.",
+  "c14c90b408f7c565": "Thread-Titel verwenden"
 }

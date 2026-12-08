@@ -37,7 +37,11 @@ describe("desktop SSH onboarding claims", () => {
       }),
   );
 
-  it.effect.each([true])("settles an in-flight write after reload with %s", (stored) =>
+  it.effect.each([
+    ["saved", true],
+    ["unavailable", false],
+    ["stale", false],
+  ] as const)("settles an in-flight %s write after reload", ([stored, retained]) =>
     Effect.gen(function* () {
       const { renderer, reload } = openRenderer();
       const document = Claims.watchDocument(renderer);
@@ -46,7 +50,7 @@ describe("desktop SSH onboarding claims", () => {
         Deferred.succeed(settled, retain).pipe(Effect.asVoid),
       );
       const started = yield* Deferred.make<void>();
-      const result = yield* Deferred.make<boolean>();
+      const result = yield* Deferred.make<typeof stored>();
       const write = yield* Effect.forkChild(
         Claims.save(
           renderer,
@@ -60,7 +64,7 @@ describe("desktop SSH onboarding claims", () => {
       expect(yield* Deferred.isDone(settled)).toBe(false);
       yield* Deferred.succeed(result, stored);
       expect(yield* Fiber.join(write)).toBe(stored);
-      expect(yield* Deferred.await(settled)).toBe(stored);
+      expect(yield* Deferred.await(settled)).toBe(retained);
     }),
   );
 });

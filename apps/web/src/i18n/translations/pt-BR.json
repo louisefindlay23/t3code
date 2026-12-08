@@ -23083,5 +23083,29 @@
   "264806ac72c9de8f": "A máquina inteira será desligada. Os agentes em execução param e o trabalho não salvo em outros apps é perdido.",
   "88b0ed8ff2cb15c4": "Desligar",
   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente."
+  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
+  "ac394f6deec83b74": "Esta página está aberta em outra janela do T3 Code.",
+  "b3af17a6d83be2d6": "Mostrar aqui",
+  "957eba58a87e9277": "Nova janela",
+  "4f30e7eaee3e0e5e": "Renomear janela",
+  "aba7d68e1469e133": "Abrir thread em uma nova janela",
+  "251970aaab9d3e6a": "Abrir em uma nova janela",
+  "3088ddad6ba6eb17": "Outra janela continuou alterando o catálogo.",
+  "f967ee89c608ba8a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Uma imagem ainda estava sendo salva em outra janela e não pôde ser restaurada."],
+        "other": [
+          ["count"],
+          " imagens ainda estavam sendo salvas em outra janela e não puderam ser restauradas."
+        ]
+      }
+    ]
+  ],
+  "dd7cd91fa488190b": "Nome da janela",
+  "95fc76cd6ba75be8": "Renomear janela",
+  "b60d4e62c1a607cf": "O nome substitui o título da thread aberta como título desta janela. Deixe em branco para seguir a thread novamente.",
+  "c14c90b408f7c565": "Usar título da thread"
 }

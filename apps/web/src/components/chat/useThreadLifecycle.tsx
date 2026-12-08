@@ -58,7 +58,12 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { titleRegenerationToast } from "../threadTitleRegenerationToast";
 import { newMessageId } from "~/lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { composerDraftHasUserContent, useComposerDraftStore } from "../../composerDraftStore";
+import {
+  composerDraftHasUserContent,
+  composerModelPickMark,
+  takeOverComposerModelPick,
+  useComposerDraftStore,
+} from "../../composerDraftStore";
 import { useEnvironmentScope, useEnvironmentScopeDenied } from "~/state/session";
 import { threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
@@ -552,6 +557,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     if (!activeThread || !clientSettingsHydrated || sendInFlightRef.current) return;
     const context = composerRef.current?.getSendContext();
     if (!context?.providerAvailable) return;
+    const markAtSend = composerModelPickMark(composerDraftTarget);
 
     const threadId = activeThread.id;
     const messageId = newMessageId();
@@ -605,6 +611,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         setThreadError(threadId, thrownErrorMessage(error, m) ?? failureMessage);
       }
     } else {
+      takeOverComposerModelPick(composerDraftTarget, markAtSend);
       clearUsageLimitsFor(routeThreadKey);
     }
     sendInFlightRef.current = false;

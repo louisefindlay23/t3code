@@ -1313,7 +1313,7 @@ describe("PreviewManager", () => {
             .mockReturnValueOnce(first.promise)
             .mockReturnValueOnce(second.promise);
           const hostThrottling = vi.fn();
-          yield* manager.setMainWindow({
+          yield* manager.addAppWindow({
             isDestroyed: () => false,
             once: vi.fn(),
             webContents: { setBackgroundThrottling: hostThrottling },
@@ -1382,7 +1382,7 @@ describe("PreviewManager", () => {
         yield* manager.createTab("tab_capture_throttling_2");
         yield* manager.registerWebview("tab_capture_throttling_1", 41);
         yield* manager.registerWebview("tab_capture_throttling_2", 42);
-        yield* manager.setMainWindow({
+        yield* manager.addAppWindow({
           isDestroyed: () => false,
           once: vi.fn(),
           webContents: { setBackgroundThrottling },
@@ -1470,7 +1470,7 @@ describe("PreviewManager", () => {
         ) as unknown as typeof contents.debugger.sendCommand;
         fromId.mockReturnValue(contents);
         const manager = yield* PreviewManager.PreviewManager;
-        yield* manager.setMainWindow({
+        yield* manager.addAppWindow({
           isDestroyed: () => false,
           once: vi.fn(),
           webContents: mainWebContents,

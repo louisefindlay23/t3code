@@ -40,6 +40,8 @@ describe("window capture IPC", () => {
         Layer.mergeAll(
           Layer.succeed(ElectronWindow.ElectronWindow, {
             main: Effect.succeedSome({ webContents: { id: 7 } }),
+            appWindowForSender: (sender: { readonly id: number }) =>
+              sender.id === 7 ? Effect.succeedSome({ webContents: { id: 7 } }) : Effect.succeedNone,
           } as ElectronWindow.ElectronWindow["Service"]),
           Layer.succeed(DesktopSnapShot.DesktopSnapShot, {
             previewConfig: () =>

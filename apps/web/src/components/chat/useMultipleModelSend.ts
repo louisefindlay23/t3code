@@ -18,6 +18,7 @@ import {
   type ComposerThreadTarget,
   composerDraftHasUserContent,
   type DraftId,
+  takeOverComposerModelPick,
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
@@ -144,6 +145,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
         boundAttachmentIds(attachments, attachmentsSnapshot),
       );
       const title = deriveComposerSendTitle(sendSnapshot);
+      takeOverComposerModelPick(composerDraftTarget);
       clearComposerDraftContent(composerDraftTarget);
       if (currentRouteThreadKeyRef.current === routeThreadKey) {
         promptRef.current = "";

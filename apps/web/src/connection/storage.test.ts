@@ -38,7 +38,7 @@ describe("ConnectionStorage.makeCatalogStore", () => {
       const quarantined: string[] = [];
       const store = yield* ConnectionStorage.makeCatalogStore({
         read: Effect.succeed("{not-json"),
-        write: (raw) => Effect.sync(() => writes.push(raw)),
+        write: (raw) => Effect.sync(() => writes.push(raw) > 0),
         quarantine: (raw) => Effect.sync(() => quarantined.push(raw)),
       });
 
@@ -57,7 +57,7 @@ describe("ConnectionStorage.makeCatalogStore", () => {
       });
       const store = yield* ConnectionStorage.makeCatalogStore({
         read: Effect.fail(failure),
-        write: () => Effect.void,
+        write: () => Effect.succeed(true),
       });
 
       expect(yield* Effect.flip(store.read)).toBe(failure);
@@ -69,7 +69,7 @@ describe("ConnectionStorage.makeCatalogStore", () => {
       let stored = encodeCatalog(emptyCatalog);
       const backend = {
         read: Effect.sync(() => stored),
-        write: (raw: string) => Effect.sync(() => void (stored = raw)),
+        write: (raw: string) => Effect.sync(() => ((stored = raw), true)),
       };
       const first = yield* ConnectionStorage.makeCatalogStore(backend);
       const second = yield* ConnectionStorage.makeCatalogStore(backend);
@@ -194,7 +194,7 @@ describe("browser GitHub routing permissions", () => {
         read: Effect.succeed(
           encodeCatalog({ ...emptyCatalog, githubRoutingPermissions: oldPermissions }),
         ),
-        write: () => Effect.void,
+        write: () => Effect.succeed(true),
       });
       yield* staleCatalog.read;
       const listening = yield* Deferred.make<void>();
