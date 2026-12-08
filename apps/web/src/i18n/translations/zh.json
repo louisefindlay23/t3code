@@ -21492,5 +21492,11 @@
   "15cf1e5f6faf65ee": "没有匹配的声音。",
   "466fedece1f482ae": "模型",
   "b04d07a7e53f477b": "用于转写你的听写内容的 OpenRouter 模型。",
-  "e7099a2abf7a2773": "tts 文字转语音 朗读 语音 播放 Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts 文字转语音 朗读 语音 播放 Grok OpenRouter ElevenLabs",
+  "3e1db1db691c303c": "关闭机器…",
+  "534daf6ed1d79502": ["正在关闭 ", ["label"]],
+  "280175410ce86075": ["无法关闭 ", ["label"]],
+  "bf115dc1cfeb49b9": ["关闭 ", { "i": 1, "v": "v" }, "？"],
+  "264806ac72c9de8f": "整台机器将关机。正在运行的代理会停止，其他应用中未保存的工作将丢失。",
+  "88b0ed8ff2cb15c4": "关机"
 }

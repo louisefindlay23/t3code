@@ -22899,5 +22899,11 @@
   "15cf1e5f6faf65ee": "Ingen röst matchar.",
   "466fedece1f482ae": "Modell",
   "b04d07a7e53f477b": "OpenRouter-modellen som transkriberar din diktering.",
-  "e7099a2abf7a2773": "tts text till tal uppläsning läs upp röst uppspelning Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts text till tal uppläsning läs upp röst uppspelning Grok OpenRouter ElevenLabs",
+  "3e1db1db691c303c": "Stäng av datorn…",
+  "534daf6ed1d79502": ["Stänger av ", ["label"]],
+  "280175410ce86075": ["Kunde inte stänga av ", ["label"]],
+  "bf115dc1cfeb49b9": ["Stänga av ", { "i": 1, "v": "v" }, "?"],
+  "264806ac72c9de8f": "Hela datorn stängs av. Agenter som körs stoppas och osparat arbete i andra appar går förlorat.",
+  "88b0ed8ff2cb15c4": "Stäng av"
 }
