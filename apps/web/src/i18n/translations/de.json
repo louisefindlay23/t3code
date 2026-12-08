@@ -7784,6 +7784,7 @@
   "875970433cb2726c": "Name des Geräte-Tabs",
   "7ce4f5a680529296": [["title"], ", ", ["state"]],
   "21eea487049664c8": "In Hauptansicht öffnen",
+  "5ecf4ad2b003c0c6": "Geöffnet lassen",
   "c8f1a564df775b96": "Umbenennen",
   "59ae8adc37d6edc8": "Duplizieren",
   "0d1065ad89bd06ba": "Ausgewählte Tabs schließen",
@@ -8662,7 +8663,6 @@
   "a63790d180d14271": "Titel neu erzeugen",
   "9d28d58651b90271": "Als ungelesen markieren",
   "37217296b2d03faf": "In ein Projekt verschieben…",
-  "73b1134b02efda15": "Auf einem anderen Rechner fortsetzen…",
   "c3f232dde5df8094": "Alle Projekte anzeigen",
   "67e4f470a455ad23": ["Nach ", ["project"], " filtern"],
   "be9c6f9e4e9bd781": "In Projekt umwandeln",
@@ -9457,6 +9457,7 @@
   "9e1e62e0dcb6c4a6": "Auswahl im Eingabefeld zitieren",
   "3f14c9a413fb5094": "Auswahl kürzen",
   "66181bbbc33b88fc": "Zitieren",
+  "b6b373dd217d8ca9": "Im Nebenchat fragen",
   "b4e94c16db1d9373": "Subagent",
   "a296bc3c238859b9": "Befehl",
   "b6ef047cb7b6c0dd": "Monitor",
@@ -12622,6 +12623,7 @@
   ],
   "8b66f7a0e87bdd36": "Breite anpassen",
   "7a7a8dede71dc0db": "Im PDF suchen",
+  "00599d4c3d46849e": "In Datei suchen",
   "c1c52ebba3cc943a": "Nächste Seite mit Treffer",
   "b2c0f3e7631946a4": "Bild wird geladen…",
   "d97b3b273277772c": "Bild einpassen",
@@ -13233,7 +13235,7 @@
   "df94c015517e1027": "Einen Agenten einrichten",
   "1f8486f9b5a75976": "Nutzungszugriff konnte nicht gespeichert werden",
   "76b95046237ec3d3": ["Projekte konnten nicht geprüft werden. ", ["error"]],
-  "86035892a3da1db2": [
+  "9af3044441db5f02": [
     [
       "count",
       "plural",
@@ -23129,7 +23131,15 @@
   "3e1db1db691c303c": "Rechner herunterfahren…",
   "534daf6ed1d79502": ["Fahre herunter: ", ["label"]],
   "280175410ce86075": ["Konnte nicht herunterfahren: ", ["label"]],
-  "bf115dc1cfeb49b9": [{ "i": 1, "v": "v" }, " herunterfahren?"],
+  "bf115dc1cfeb49b9": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " herunterfahren?"
+  ],
   "264806ac72c9de8f": "Der ganze Rechner wird ausgeschaltet. Laufende Agenten stoppen, und ungespeicherte Arbeit in anderen Apps darauf geht verloren.",
-  "88b0ed8ff2cb15c4": "Herunterfahren"
+  "88b0ed8ff2cb15c4": "Herunterfahren",
+  "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
 }
