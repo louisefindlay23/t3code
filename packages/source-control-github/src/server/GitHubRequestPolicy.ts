@@ -275,6 +275,17 @@ function refusedToApp<A>(answer: GitHubAnswer<A>): boolean {
   }
 }
 
+/** A saved or `gh` token that lacks the permission for this call; the app sign-in may have it. */
+function refusedToPersonal<A>(answer: GitHubAnswer<A>): boolean {
+  return (
+    answer._tag === "Failed" &&
+    answer.status === 403 &&
+    (answer.messages ?? []).some((message) =>
+      /not accessible by personal access token/i.test(message),
+    )
+  );
+}
+
 /** @public */
 export const make = Effect.gen(function* () {
   const credentials = yield* GitHubCredentials.GitHubCredentials;
@@ -412,7 +423,7 @@ export const make = Effect.gen(function* () {
     });
 
     /** One send under `held`; `Retry` hands an app-refused request to the user's credential. */
-    const attempt = (held: ChosenCredential) =>
+    const attempt = (held: ChosenCredential, handOn: boolean, pinned: boolean) =>
       slots
         .withPermit(
           Effect.gen(function* () {
@@ -443,7 +454,23 @@ export const make = Effect.gen(function* () {
                   ),
               }),
             );
-            if (held.fromApp && refusedToApp(answer)) {
+            if (handOn && !held.fromApp && !pinned && refusedToPersonal(answer)) {
+              const app = yield* Effect.option(Effect.result(appCredential(host)));
+              if (
+                Option.isSome(app) &&
+                Result.isSuccess(app.value) &&
+                Option.isSome(app.value.success)
+              ) {
+                yield* quota.observe(host, answer.headers);
+                yield* limits.recordSuccess({ ...key, lease });
+                yield* Effect.annotateCurrentSpan({ "github.personal_refused": true });
+                return {
+                  _tag: "Retry",
+                  with: { ...app.value.success.value, fromApp: true },
+                } as const;
+              }
+            }
+            if (handOn && held.fromApp && refusedToApp(answer)) {
               const personal = yield* Effect.option(personalCredential(host));
               if (Option.isSome(personal)) {
                 yield* quota.observe(host, answer.headers);
@@ -460,12 +487,15 @@ export const make = Effect.gen(function* () {
           Effect.provideService(SourceControlRateLimit.CredentialScope, scope || held.fingerprint),
         );
 
-    // Only an app credential is handed on, so this runs at most twice.
+    // A refusal hands the request to the other credential kind once, so this runs at most twice.
+    const pinned = (yield* PinnedGitHubCredential) !== null;
     let held = yield* choose(host, false);
+    let handOn = true;
     while (true) {
-      const outcome = yield* attempt(held);
+      const outcome = yield* attempt(held, handOn, pinned);
       if (outcome._tag === "Done") return outcome.value;
       held = outcome.with;
+      handOn = false;
     }
   });
 
