@@ -1164,6 +1164,19 @@ export interface DesktopBridge {
   getClientPlatform: () => string;
   restartAudioService?: () => Promise<boolean>;
   setNotificationBadge: (badge: { count: number; image: string | null }) => Promise<void>;
+  /** macOS menu-bar item; `null` removes it. A no-op on other platforms. */
+  setMenuBarStatus: (
+    status: {
+      working: number;
+      approval: number;
+      failed: number;
+      unread: number;
+      quotas: ReadonlyArray<{
+        provider: string;
+        windows: ReadonlyArray<{ label: string; remainingPercent: number; resetsAt?: string }>;
+      }>;
+    } | null,
+  ) => Promise<void>;
   onNotificationBadgeClear: (listener: () => void) => () => void;
   onTrackpadScrollBegin: (listener: () => void) => () => void;
   onTrackpadScrollEnd: (listener: () => void) => () => void;

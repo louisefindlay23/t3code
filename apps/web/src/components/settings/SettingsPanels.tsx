@@ -548,6 +548,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
       ? [gt`In-app notifications`]
       : []),
+    ...(settings.menuBarStatusEnabled !== DEFAULT_UNIFIED_SETTINGS.menuBarStatusEnabled
+      ? [gt`Menu bar status`]
+      : []),
     ...(settings.sidebarProjectGroupingMode !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode
       ? [gt`Project Grouping`]
       : []),
@@ -734,6 +737,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
       inAppNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,
+      menuBarStatusEnabled: DEFAULT_UNIFIED_SETTINGS.menuBarStatusEnabled,
       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
       persistComposerContextStrip: DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip,
       diffFilesCollapsed: DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed,
@@ -899,6 +903,36 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+        {isElectron && isMacPlatform(navigator.platform) ? (
+          <SettingsRow
+            {...setting("menu-bar-status")}
+            description={
+              <T>
+                Show working, waiting, failed, and unread thread counts, and provider quota, in the
+                macOS menu bar.
+              </T>
+            }
+            resetAction={
+              settings.menuBarStatusEnabled !== DEFAULT_UNIFIED_SETTINGS.menuBarStatusEnabled ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset menu bar status to default`}
+                  onClick={() =>
+                    updateSettings({
+                      menuBarStatusEnabled: DEFAULT_UNIFIED_SETTINGS.menuBarStatusEnabled,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Switch
+                checked={settings.menuBarStatusEnabled}
+                onCheckedChange={(checked) => updateSettings({ menuBarStatusEnabled: checked })}
+                aria-label={gt`Menu bar status`}
+              />
+            }
+          />
+        ) : null}
       </SettingsSection>
 
       <SettingsSection id="sidebar" title={gt`Sidebar`}>
