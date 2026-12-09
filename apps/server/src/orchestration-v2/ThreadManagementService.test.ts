@@ -743,6 +743,7 @@ it.effect("a run's delegated work excludes an earlier run's tasks, not a later r
       ),
       Layer.provide(ServerSettings.layerTest()),
       Layer.provide(layerReceiptsTest),
+      Layer.provide(layerProjectServiceTest),
     );
     const service = yield* ThreadManagementService.ThreadManagementService.pipe(
       Effect.provide(layerTest),
