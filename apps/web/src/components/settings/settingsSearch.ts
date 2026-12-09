@@ -838,6 +838,14 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("notification toast popup completion input approval failure")],
   },
   {
+    id: "menu-bar-status",
+    title: msg("Menu bar status"),
+    to: "/settings/general",
+    searchTerms: [msg("menu bar tray mac status quota usage limits working approval")],
+    desktopOnly: true,
+    macOnly: true,
+  },
+  {
     id: "language",
     title: msg("Language"),
     to: "/settings/general",
