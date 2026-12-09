@@ -781,7 +781,9 @@ const registerDevice = Effect.fn("remoteRegistration.registerDevice")(function* 
   const direct = registerDirectApnsDevice(request).catch((error: unknown) => {
     logRegistrationError("direct push registration failed", error);
   });
-  const relayExit = yield* Effect.exit(registerDeviceWithRelay(request, expectedGeneration, input.force));
+  const relayExit = yield* Effect.exit(
+    registerDeviceWithRelay(request, expectedGeneration, input.force),
+  );
   yield* Effect.promise(() => direct);
   // A signed-in relay ends its own cards; signed out, nobody else will.
   if (!relayTokenProvider && preferences.liveActivitiesEnabled === false) {
