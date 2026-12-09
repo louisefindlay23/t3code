@@ -63,6 +63,7 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
   const messages = useMessages();
   const turn = useThreadTurnSubagents(target);
   const subagents = turn?.subagents ?? [];
+  const previous = turn?.previous ?? [];
   const hasLiveAgent = (turn?.liveCount ?? 0) > 0;
   const workflowGroups = useMemo(
     () =>
@@ -135,6 +136,23 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
             />
           );
         })
+      )}
+      {previous.length === 0 ? null : (
+        <>
+          <Text className="pb-1 pt-6 text-sm font-medium text-foreground-muted">
+            <T>Previous Agents</T>
+          </Text>
+          {previous.map((subagent) => (
+            <View key={subagent.id} className="border-b border-border">
+              <AgentRow
+                subagent={subagent}
+                environmentId={target.environmentId}
+                tickSeconds={false}
+                onOpen={openChildThread}
+              />
+            </View>
+          ))}
+        </>
       )}
     </ScrollView>
   );

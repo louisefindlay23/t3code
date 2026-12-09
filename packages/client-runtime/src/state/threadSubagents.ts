@@ -23,6 +23,8 @@ export interface ThreadTurnSubagents {
   /** No later turn has run since these agents' turn. */
   readonly latestTurn: boolean;
   readonly subagents: ReadonlyArray<Subagent>;
+  /** Agents from earlier turns, newest first. */
+  readonly previous: ReadonlyArray<Subagent>;
   readonly liveCount: number;
   readonly settledCount: number;
 }
@@ -71,14 +73,17 @@ export function deriveThreadTurnSubagents(
     eligible.some((subagent) => subagent.runId === latestStartedRun.id);
   const runId =
     activeRun?.id ?? (latestStartedRunHasAgents ? latestStartedRun.id : latestUpdated.runId);
+  const isCurrent = (subagent: Subagent) =>
+    subagent.runId === runId ||
+    isActiveSubagentStatus(subagent.status) ||
+    subagent.workflow !== undefined;
   const subagents = copySorted(
-    eligible.filter(
-      (subagent) =>
-        subagent.runId === runId ||
-        isActiveSubagentStatus(subagent.status) ||
-        subagent.workflow !== undefined,
-    ),
+    eligible.filter(isCurrent),
     (left, right) => orderKey(left) - orderKey(right) || left.id.localeCompare(right.id),
+  );
+  const previous = copySorted(
+    eligible.filter((subagent) => !isCurrent(subagent)),
+    (left, right) => orderKey(right) - orderKey(left) || left.id.localeCompare(right.id),
   );
   if (subagents.length === 0) return null;
 
@@ -93,6 +98,7 @@ export function deriveThreadTurnSubagents(
     turnActive: activeRun !== null,
     latestTurn: runId === null || latestStartedRun === null || runId === latestStartedRun.id,
     subagents,
+    previous,
     liveCount,
     settledCount,
   };
@@ -103,15 +109,6 @@ export function resolveSubagentPillSegment(
   resolve: M = mFallback,
 ): SubagentPillSegment | null {
   if (turn === null) return null;
-  // Finished agents stay reachable until a later turn replaces them; workflows always stay reachable.
-  if (
-    !turn.turnActive &&
-    !turn.latestTurn &&
-    turn.liveCount === 0 &&
-    !turn.subagents.some((subagent) => subagent.workflow !== undefined)
-  ) {
-    return null;
-  }
   const total = turn.subagents.length;
   if (turn.liveCount > 0) {
     return {
