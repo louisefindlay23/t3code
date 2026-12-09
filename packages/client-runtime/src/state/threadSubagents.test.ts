@@ -186,13 +186,13 @@ describe("deriveThreadTurnSubagents", () => {
     expect(resolveSubagentPillSegment(turn)?.label).toBe("2 done");
   });
 
-  it("drops finished agents from the pill once a later turn ran without any", () => {
+  it("keeps finished agents reachable from the pill after a later turn ran without any", () => {
     const turn = deriveThreadTurnSubagents({
       runs: [finishedRun, run("run-2", "completed")],
       subagents: [subagent({ id: "a", status: "completed" })],
     });
 
-    expect(resolveSubagentPillSegment(turn)).toBeNull();
+    expect(resolveSubagentPillSegment(turn)?.label).toBe("1 done");
   });
 
   it("keeps the latest turn's agents when an earlier turn's background agent finishes later", () => {
@@ -210,6 +210,7 @@ describe("deriveThreadTurnSubagents", () => {
     });
 
     expect(turn?.subagents.map((entry) => entry.id)).toEqual(["latest"]);
+    expect(turn?.previous.map((entry) => entry.id)).toEqual(["late"]);
     expect(resolveSubagentPillSegment(turn)?.label).toBe("1 done");
   });
 });

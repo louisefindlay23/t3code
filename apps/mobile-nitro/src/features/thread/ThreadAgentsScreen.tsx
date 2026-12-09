@@ -286,7 +286,8 @@ export function ThreadAgentsScreen(props?: { readonly inspector?: ThreadAgentsIn
       ),
     [m, subagents],
   );
-  const reach = useLinkedThreadReach(threadRef.environmentId, subagents);
+  const previous = turn?.previous ?? [];
+  const reach = useLinkedThreadReach(threadRef.environmentId, [...subagents, ...previous]);
   const live = (turn?.liveCount ?? 0) > 0;
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -381,6 +382,31 @@ export function ThreadAgentsScreen(props?: { readonly inspector?: ThreadAgentsIn
             );
           })
         )}
+        {previous.length === 0 ? null : (
+          <Text
+            fontSize={14}
+            fontWeight="medium"
+            color={theme.muted}
+            layout={{ paddingTop: 24, paddingBottom: 4 }}
+          >
+            {m(msg("Previous Agents"))}
+          </Text>
+        )}
+        {previous.map((subagent) => (
+          <AgentRow
+            key={subagent.id}
+            environmentId={threadRef.environmentId}
+            subagent={subagent}
+            target={subagentThreadTarget(
+              subagent,
+              threadRef.environmentId,
+              reach.ownConnection,
+              reach.isLinked,
+            )}
+            nowMs={nowMs}
+            onOpen={open}
+          />
+        ))}
       </ScrollPage>
     </View>
   );
