@@ -39,6 +39,12 @@ vi.mock("../commandPaletteBus", () => ({ openCommandPalette: vi.fn() }));
 vi.mock("../components/customSnoozeDialogStore", () => ({ requestCustomSnooze: vi.fn() }));
 vi.mock("../components/MoveThreadDialog", () => ({ openMoveThread: vi.fn() }));
 vi.mock("../rpc/atomRegistry", () => ({ appAtomRegistry: { get: () => [] } }));
+vi.mock("../components/ThreadGroupDialog", () => ({
+  joinableGroups: () => [],
+  openThreadGroupDialog: vi.fn(),
+  ungrouped: vi.fn(),
+  useSetThreadGroups: () => vi.fn(),
+}));
 vi.mock("react", () => ({
   useCallback: (callback: unknown) => callback,
   useMemo: (factory: () => unknown) => factory(),
