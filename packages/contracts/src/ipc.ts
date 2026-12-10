@@ -1164,13 +1164,16 @@ export interface DesktopBridge {
   getClientPlatform: () => string;
   restartAudioService?: () => Promise<boolean>;
   setNotificationBadge: (badge: { count: number; image: string | null }) => Promise<void>;
-  /** macOS menu-bar item; `null` removes it. A no-op on other platforms. */
+  /**
+   * macOS menu-bar item: a PNG template `icon` for the bar, and the popover's rows. `ref` is a
+   * thread key. `null` removes the item. A no-op on other platforms.
+   */
   setMenuBarStatus: (
     status: {
-      working: number;
-      approval: number;
-      failed: number;
-      unread: number;
+      icon: string;
+      attention: ReadonlyArray<{ ref: string; title: string; kind: "approval" | "failed" }>;
+      working: ReadonlyArray<{ ref: string; title: string; startedAt?: string }>;
+      recent: ReadonlyArray<{ ref: string; title: string; completedAt: string }>;
       quotas: ReadonlyArray<{
         provider: string;
         windows: ReadonlyArray<{ label: string; remainingPercent: number; resetsAt?: string }>;
