@@ -111,6 +111,8 @@ function layerDesktopWindow(
     windowName: () => Effect.succeed(null),
     setWindowName: () => Effect.void,
     zoomMain: () => Effect.void,
+    allowThreadPopout: () => Effect.void,
+    revealThreadPopout: () => Effect.void,
     runMainContentsCommand: () => Effect.void,
     syncAppearance: Effect.void,
   });
