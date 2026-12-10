@@ -138,6 +138,17 @@ export function getThreadSortTimestamp(
   return getLatestUserMessageTimestamp(thread);
 }
 
+// A group holds its first thread's place by creation and reopen only, so its runs do not move it.
+function groupPlacementTimestampMs(thread: {
+  readonly createdAt: string;
+  readonly unsettledAt?: string | null | undefined;
+}): number {
+  return Math.max(
+    toSortableTimestamp(thread.createdAt) ?? 0,
+    toSortableTimestamp(thread.unsettledAt ?? undefined) ?? 0,
+  );
+}
+
 function activeThreadAnchorTimestampMs(thread: {
   readonly createdAt: string;
   readonly unsettledAt?: string | null | undefined;
@@ -464,7 +475,7 @@ export function activeSortKeys<T extends ActiveOrderRow>(
   // A first thread's return before its group formed supersedes a move saved before that return.
   const placedAt = (thread: T, formedAt?: number) =>
     Math.max(
-      activeThreadAnchorTimestampMs(thread),
+      groupPlacementTimestampMs(thread),
       formedAt === undefined ? 0 : (order.originAt?.(thread, formedAt) ?? 0),
     );
   const arranged = (thread: T, formedAt?: number) =>

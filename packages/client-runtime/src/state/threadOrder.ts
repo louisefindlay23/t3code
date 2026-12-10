@@ -5,6 +5,7 @@ import type { EnvironmentThreadShell } from "./models.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import {
   activeSortKeys,
+  activeThreadSortKey,
   generateSpreadPinOrderKeys,
   pinOrderKeyBetween,
   planPinnedReorder,
@@ -132,6 +133,8 @@ function savedOrder(row: OrderRow, section: PendingThreadOrder["section"]) {
     key: storedKey(row, section),
     anchor: section === "pinned" ? (row.pinnedAt ?? "") : (row.unsettledAt ?? row.createdAt),
     group: row.group?.id ?? null,
+    // The fork sorts unkeyed rows by latest activity, so new activity is an external change.
+    activity: section === "pinned" ? "" : activeThreadSortKey({ ...row, activeOrderKey: null }),
   };
 }
 
@@ -343,7 +346,12 @@ export function reconcilePendingThreadOrder(
     const id = rowId(row);
     const before = pending.before.get(id);
     const current = savedOrder(row, pending.section);
-    if (before === undefined || current.anchor !== before.anchor || current.group !== before.group)
+    if (
+      before === undefined ||
+      current.anchor !== before.anchor ||
+      current.group !== before.group ||
+      current.activity !== before.activity
+    )
       return null;
     const assigned = pending.assignments.get(id);
     if (assigned !== undefined && current.key === assigned) confirmed.add(id);
