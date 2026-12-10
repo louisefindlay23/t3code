@@ -1,5 +1,4 @@
 import * as Electron from "electron";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -8,23 +7,35 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import { m } from "../../i18n/messages.ts";
+import * as DesktopWindow from "../../window/DesktopWindow.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import { SET_MENU_BAR_STATUS_CHANNEL } from "../channels.ts";
+import { MENU_BAR_POPOVER_SCHEME, menuBarPopoverPage } from "./menuBarPopoverPage.ts";
 
-const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 9_999 }));
+const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max));
+const Thread = { ref: Text(256), title: Text(200) };
 const MenuBarStatus = Schema.Struct({
-  working: Count,
-  approval: Count,
-  failed: Count,
-  unread: Count,
+  icon: Schema.String.check(
+    Schema.isMaxLength(32_768),
+    Schema.isPattern(/^data:image\/png;base64,[a-z0-9+/]+={0,2}$/i),
+  ),
+  attention: Schema.Array(
+    Schema.Struct({ ...Thread, kind: Schema.Literals(["approval", "failed"]) }),
+  ).check(Schema.isMaxLength(20)),
+  working: Schema.Array(
+    Schema.Struct({ ...Thread, startedAt: Schema.optionalKey(Text(40)) }),
+  ).check(Schema.isMaxLength(20)),
+  recent: Schema.Array(Schema.Struct({ ...Thread, completedAt: Text(40) })).check(
+    Schema.isMaxLength(6),
+  ),
   quotas: Schema.Array(
     Schema.Struct({
-      provider: Schema.String.check(Schema.isMaxLength(64)),
+      provider: Text(64),
       windows: Schema.Array(
         Schema.Struct({
-          label: Schema.String.check(Schema.isMaxLength(32)),
+          label: Text(32),
           remainingPercent: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
-          resetsAt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(40))),
+          resetsAt: Schema.optionalKey(Text(40)),
         }),
       ).check(Schema.isMaxLength(4)),
     }),
@@ -33,56 +44,43 @@ const MenuBarStatus = Schema.Struct({
 type Status = typeof MenuBarStatus.Type;
 
 const LOW_QUOTA_PERCENT = 20;
-const BAR_CELLS = 8;
+const POPOVER_WIDTH = 340;
 
-const lowestRemaining = (quotas: Status["quotas"]) =>
-  Math.min(100, ...quotas.flatMap((quota) => quota.windows.map((w) => w.remainingPercent)));
-
-export const formatMenuBarTitle = ({
-  working,
-  approval,
-  failed,
-  unread,
-  quotas,
-}: Status): string => {
-  const low = lowestRemaining(quotas);
-  const parts = [
-    approval > 0 ? `✋${approval}` : "",
-    failed > 0 ? `⚠︎${failed}` : "",
-    working > 0 ? `⚡${working}` : "",
-    unread > 0 ? `✓${unread}` : "",
-    low <= LOW_QUOTA_PERCENT ? `▲${low}%` : "",
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(" ") : "✓";
+/** The lowest remaining window at or under the warning threshold, as a sentence. */
+export const lowQuotaBanner = (quotas: Status["quotas"]): string | null => {
+  let low: { provider: string; window: string; percent: number } | null = null;
+  for (const quota of quotas) {
+    for (const window of quota.windows) {
+      if (
+        window.remainingPercent <= LOW_QUOTA_PERCENT &&
+        window.remainingPercent < (low?.percent ?? 101)
+      ) {
+        low = { provider: quota.provider, window: window.label, percent: window.remainingPercent };
+      }
+    }
+  }
+  return low === null
+    ? null
+    : m(
+        msg`${{ provider: low.provider }} ${{ window: low.window }} limit: ${{ percent: low.percent }}% left`,
+      );
 };
 
-const formatReset = (resetsAt: string | undefined, now: number) => {
-  const minutes = Math.round(((resetsAt ? Date.parse(resetsAt) : NaN) - now) / 60_000);
-  if (!Number.isFinite(minutes) || minutes <= 0) return "";
-  if (minutes < 60) return ` · ${minutes}m`;
-  return minutes < 2_880 ? ` · ${Math.round(minutes / 60)}h` : ` · ${Math.round(minutes / 1_440)}d`;
-};
-
-export const formatQuotaItems = (quotas: Status["quotas"], now: number): string[] =>
-  quotas.flatMap((quota) => [
-    quota.provider,
-    ...quota.windows.map((window) => {
-      const filled = Math.round((window.remainingPercent / 100) * BAR_CELLS);
-      const bar = "▰".repeat(filled) + "▱".repeat(BAR_CELLS - filled);
-      return `  ${window.label}  ${bar}  ${window.remainingPercent}%${formatReset(window.resetsAt, now)}`;
-    }),
-  ]);
-
-/** A macOS menu-bar item: counts of what needs the user, and a way back to the window. */
+/** A macOS menu-bar item that opens a popover of what needs the user and what quota is left. */
 export const installMenuBarStatus = Effect.fn("desktop.ipc.installMenuBarStatus")(function* () {
   const platform = yield* HostProcess.Platform;
   if (platform !== "darwin") return;
   const ipc = yield* DesktopIpc.DesktopIpc;
   const electronWindow = yield* ElectronWindow.ElectronWindow;
-  const runSync = Effect.runSyncWith(yield* Effect.context<never>());
+  const desktopWindow = yield* DesktopWindow.DesktopWindow;
+  const runFork = Effect.runForkWith(yield* Effect.context<never>());
   let tray: Electron.Tray | null = null;
+  let popover: Electron.BrowserWindow | null = null;
+  let pageReady: Promise<void> = Promise.resolve();
+  let latest: Status | null = null;
+
   const reveal = () =>
-    runSync(
+    runFork(
       electronWindow.main.pipe(
         Effect.flatMap((main) =>
           Option.isSome(main) && !main.value.isDestroyed()
@@ -91,42 +89,127 @@ export const installMenuBarStatus = Effect.fn("desktop.ipc.installMenuBarStatus"
         ),
       ),
     );
+
+  const pushState = async () => {
+    if (popover === null || popover.isDestroyed() || latest === null) return;
+    await pageReady;
+    const state = {
+      ...latest,
+      banner: lowQuotaBanner(latest.quotas),
+      labels: {
+        working: m(msg`T3 Code: ${{ count: latest.working.length }} working`),
+        idle: m(msg("T3 Code")),
+        recent: m(msg("Recent")),
+        quota: m(msg("Quota")),
+        ago: m(msg({ context: "time since a thread finished, as in 5m ago" })`ago`),
+        open: m(msg("Open T3 Code")),
+        quit: m(msg("Quit")),
+      },
+    };
+    const height = await popover.webContents.executeJavaScript(`render(${JSON.stringify(state)})`);
+    if (typeof height === "number" && !popover.isDestroyed()) {
+      popover.setContentSize(POPOVER_WIDTH, Math.min(Math.ceil(height), 640));
+    }
+  };
+
+  const makePopover = () => {
+    const window = new Electron.BrowserWindow({
+      width: POPOVER_WIDTH,
+      height: 200,
+      show: false,
+      frame: false,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      fullscreenable: false,
+      transparent: true,
+      vibrancy: "menu",
+      visualEffectState: "active",
+      roundedCorners: true,
+      hasShadow: true,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    window.setAlwaysOnTop(true, "pop-up-menu");
+    window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    window.webContents.on("will-navigate", (event, url) => {
+      event.preventDefault();
+      const target = new URL(url);
+      if (target.protocol !== MENU_BAR_POPOVER_SCHEME) return;
+      window.hide();
+      if (target.hostname === "quit") Electron.app.quit();
+      else if (target.hostname === "app") reveal();
+      else if (target.hostname === "open") {
+        const ref = target.searchParams.get("ref");
+        if (ref !== null && ref.length <= 256) {
+          runFork(desktopWindow.dispatchMenuAction(`open-thread:${ref}`, { reveal: true }));
+        }
+      }
+    });
+    window.on("blur", () => window.hide());
+    window.on("closed", () => {
+      popover = null;
+    });
+    pageReady = new Promise<void>((resolve) =>
+      window.webContents.once("did-finish-load", () => resolve()),
+    );
+    void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(menuBarPopoverPage)}`);
+    return window;
+  };
+
+  const togglePopover = () => {
+    if (tray === null) return;
+    if (popover?.isVisible()) {
+      popover.hide();
+      return;
+    }
+    popover = popover === null || popover.isDestroyed() ? makePopover() : popover;
+    const shown = popover;
+    void pushState().then(() => {
+      if (shown.isDestroyed() || tray === null) return;
+      const bounds = tray.getBounds();
+      const [width] = shown.getSize();
+      shown.setPosition(
+        Math.round(bounds.x + bounds.width / 2 - (width ?? POPOVER_WIDTH) / 2),
+        bounds.y + bounds.height + 4,
+        false,
+      );
+      shown.show();
+    });
+  };
+
+  const destroy = () => {
+    popover?.destroy();
+    popover = null;
+    tray?.destroy();
+    tray = null;
+  };
+
   yield* ipc.handle(
     DesktopIpc.makeIpcMethod({
       channel: SET_MENU_BAR_STATUS_CHANNEL,
       payload: Schema.NullOr(MenuBarStatus),
       result: Schema.Void,
       handler: (status) =>
-        Effect.map(Clock.currentTimeMillis, (now) => {
+        Effect.sync(() => {
+          latest = status;
           if (status === null) {
-            tray?.destroy();
-            tray = null;
+            destroy();
             return;
           }
-          // The title carries the whole item, so the icon is empty.
-          tray ??= new Electron.Tray(Electron.nativeImage.createEmpty());
-          tray.setTitle(formatMenuBarTitle(status));
-          const quotaItems = formatQuotaItems(status.quotas, now);
-          tray.setContextMenu(
-            Electron.Menu.buildFromTemplate([
-              { label: m(msg("Open T3 Code")), click: reveal },
-              ...(quotaItems.length > 0
-                ? [
-                    { type: "separator" as const },
-                    ...quotaItems.map((label) => ({ label, enabled: false })),
-                  ]
-                : []),
-              { type: "separator" },
-              { label: m(msg("Quit")), role: "quit" },
-            ]),
+          const image = Electron.nativeImage.createFromBuffer(
+            Buffer.from(status.icon.slice(status.icon.indexOf(",") + 1), "base64"),
+            { scaleFactor: 2 },
           );
+          // A template image takes the menu bar's own tint in light and dark.
+          image.setTemplateImage(true);
+          if (tray === null) {
+            tray = new Electron.Tray(image);
+            tray.on("click", togglePopover);
+          } else tray.setImage(image);
+          if (popover?.isVisible()) void pushState();
         }),
     }),
   );
-  yield* Effect.addFinalizer(() =>
-    Effect.sync(() => {
-      tray?.destroy();
-      tray = null;
-    }),
-  );
+  yield* Effect.addFinalizer(() => Effect.sync(destroy));
 });

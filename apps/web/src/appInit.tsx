@@ -325,7 +325,7 @@ export function startAppServices(): AppRouter {
   startLegacyThreadMigrationToast();
   startPermissionUpdateNotices(router);
   startThreadNotifications(appAtomRegistry, router);
-  startMenuBarStatus(appAtomRegistry);
+  startMenuBarStatus(appAtomRegistry, router);
   startGuideRunNotifications(appAtomRegistry, router);
   if (isElectron) {
     startDesktopUpdateLaunchNotice();
