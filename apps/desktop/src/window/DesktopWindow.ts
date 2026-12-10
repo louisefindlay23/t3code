@@ -1094,7 +1094,7 @@ export const make = Effect.gen(function* () {
     });
     // A pop-out is empty once the page that draws it reloads, crashes or closes.
     const closeThreadPopouts = () => {
-      for (const name of [...ownPopoutNames]) threadPopouts.get(name)?.destroy();
+      for (const name of ownPopoutNames) threadPopouts.get(name)?.destroy();
     };
     // A committed load replaces the page. A link that `will-navigate` cancels does not.
     window.webContents.on("did-navigate", closeThreadPopouts);
