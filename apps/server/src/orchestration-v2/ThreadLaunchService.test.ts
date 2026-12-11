@@ -175,6 +175,7 @@ function makeHarness(options: HarnessOptions = {}) {
   const layerProjectService = Layer.succeed(ProjectService.ProjectService, {
     create: () => Effect.die("unused"),
     bootstrap: () => Effect.die("unused"),
+    finishClone: () => Effect.die("unused"),
     update: () => Effect.die("unused"),
     delete: () => Effect.die("unused"),
     getById: (id) =>
