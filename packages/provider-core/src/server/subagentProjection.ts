@@ -66,9 +66,11 @@ export function makeSubagentChildThread(input: {
   readonly targetAgentId?: AgentId | undefined;
 }): OrchestrationV2AppThread {
   // A delegated parent does not make its child a delegated thread; a child agent is explicit.
+  // Nor does a subagent take part in its parent's move.
   const {
     delegatedFrom: _delegatedFrom,
     agentId: _parentAgentId,
+    handoff: _handoff,
     ...inherited
   } = input.parentThread;
   return {
@@ -188,13 +190,25 @@ export function makeSubagentConversationArtifacts(input: {
   return { message, turnItem };
 }
 
+const THINKING_LEVEL_SUFFIXES = new Set(["minimal", "low", "medium", "high", "xhigh", "max"]);
+
+/** Some agents (e.g. Antigravity) report the model ID with its thinking level appended. */
+function reportsRequestedModel(requestedModel: string, executedModel: string): boolean {
+  if (executedModel === requestedModel) return true;
+  const prefix = `${requestedModel}-`;
+  return (
+    executedModel.startsWith(prefix) &&
+    THINKING_LEVEL_SUFFIXES.has(executedModel.slice(prefix.length))
+  );
+}
+
 /** A delegated result, led by a note when the provider reported running another model than requested. */
 export function withExecutedModelNote(
   result: string,
   requestedModel: string,
   executedModel: string | null | undefined,
 ): string {
-  return executedModel == null || executedModel === requestedModel
+  return executedModel == null || reportsRequestedModel(requestedModel, executedModel)
     ? result
     : `Requested model ${requestedModel}; the provider reported running ${executedModel}.\n\n${result}`;
 }
