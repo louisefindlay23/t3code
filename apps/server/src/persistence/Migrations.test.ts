@@ -22,6 +22,7 @@ import {
   forkMigrationEntries,
   migrationManifest,
   runMigrations,
+  skippedV2Migrations,
 } from "./Migrations.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
@@ -160,6 +161,18 @@ describe("runMigrations", () => {
     const firstFork = migrationManifest.findIndex(([, name]) => FORK_MIGRATION_NAMES.has(name));
     assert.isTrue(
       migrationManifest.slice(firstFork).every(([, name]) => FORK_MIGRATION_NAMES.has(name)),
+    );
+  });
+
+  it("ignores fork rows recorded under a relocated id when checking history", () => {
+    const [forkId, forkName] = forkMigrationEntries[0]!;
+    const recorded = migrationManifest
+      .filter(([id]) => id < forkId)
+      .map(([id, name]) => ({ id, name }));
+    const relocated = recorded.filter(({ id }) => id < forkId - 2);
+    assert.deepStrictEqual(
+      skippedV2Migrations([...relocated, { id: forkId - 2, name: forkName }]),
+      [],
     );
   });
 
