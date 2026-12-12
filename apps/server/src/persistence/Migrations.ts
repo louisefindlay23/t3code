@@ -302,9 +302,14 @@ const makeMigrationLoader = (throughId?: number) =>
 const FIRST_V2_MIGRATION_ID = 55;
 
 export function skippedV2Migrations(
-  recorded: ReadonlyArray<{ readonly id: number; readonly name: string }>,
+  allRecorded: ReadonlyArray<{ readonly id: number; readonly name: string }>,
   throughId?: number,
 ): string[] {
+  const manifestNames = new Map<number, string>(migrationEntries.map(([id, name]) => [id, name]));
+  // Startup drops these fork rows and reruns them (dropRelocatedForkMigrations), so they never collide.
+  const recorded = allRecorded.filter(
+    (row) => !FORK_MIGRATION_NAMES.has(row.name) || manifestNames.get(row.id) === row.name,
+  );
   const latestRecordedId = Math.max(0, ...recorded.map((row) => row.id));
   const recordedNames = new Map(recorded.map((row) => [row.id, row.name]));
   return migrationManifest.flatMap(([id, name]) => {
