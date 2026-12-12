@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- APNs requires HTTP/2, which Effect's HttpClient and Node's fetch do not guarantee.
 import * as NodeHttp2 from "node:http2";
 
 import { makeApnsProviderTokenCache } from "@t3tools/shared/apnsProviderToken";

@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto cannot import a PEM private key.
+// oxlint-disable effecttsgo/node-builtin-import -- Effect's Crypto cannot import a PEM private key.
 import * as NodeCrypto from "node:crypto";
 
 export interface ApnsProviderCredentials {
