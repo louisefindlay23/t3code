@@ -56,8 +56,7 @@ export function drawMenuBarIcon(segments: ReadonlyArray<MenuBarSegment>): string
     context.lineWidth = 1.4;
     for (const path of paths) {
       const shape = new Path2D(path);
-      if (fill) context.fill(shape);
-      else context.stroke(shape);
+      context[fill ? "fill" : "stroke"](shape);
     }
     context.restore();
     if (text) context.fillText(text, x + GLYPH + GLYPH_GAP, HEIGHT / 2 + 0.5);

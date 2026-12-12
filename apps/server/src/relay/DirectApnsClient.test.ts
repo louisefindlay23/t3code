@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Generates a throwaway P-256 key for signing.
+// oxlint-disable effecttsgo/node-builtin-import -- Generates a throwaway P-256 key for signing.
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttp2 from "node:http2";
 

@@ -204,8 +204,12 @@ function keepUnreadableComposerSave(raw: string): boolean {
 }
 
 function readComposerSaveText(): string | null {
-  const raw = composerBaseStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY);
-  return typeof raw === "string" ? raw : null;
+  try {
+    const raw = composerBaseStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY);
+    return typeof raw === "string" ? raw : null;
+  } catch {
+    return null;
+  }
 }
 
 type ComposerPersistState =
@@ -1924,7 +1928,20 @@ function removeDraftThreadReferences(
     state.draftThreadsByThreadKey;
   const { [threadKey]: removedComposerDraft, ...restDraftsByThreadKey } = state.draftsByThreadKey;
   if (composerDestination && removedComposerDraft) {
-    restDraftsByThreadKey[composerTargetKey(composerDestination)] = removedComposerDraft;
+    const destinationKey = composerTargetKey(composerDestination);
+    const existingDestination = restDraftsByThreadKey[destinationKey];
+    if (existingDestination && existingDestination !== removedComposerDraft) {
+      const keptUrls = new Set(removedComposerDraft.images.map((image) => image.previewUrl));
+      for (const image of existingDestination.images) {
+        if (!keptUrls.has(image.previewUrl)) {
+          revokeObjectPreviewUrl(image.previewUrl);
+        }
+      }
+    }
+    restDraftsByThreadKey[destinationKey] = clearStaleFileUploadMetadata(
+      removedComposerDraft,
+      composerDestination.environmentId,
+    );
   } else {
     revokeDraftThreadPreviewUrls(removedComposerDraft);
   }
@@ -2819,6 +2836,9 @@ function toHydratedThreadDraft(
         : {}),
     })) ?? [];
 
+  const images = hydrateImagesFromPersisted(persistedDraft.attachments);
+  const hydratedImageIds = new Set(images.map((image) => image.id));
+
   return {
     prompt: ensureInlineContextReferences(persistedDraft.prompt, [
       ...(persistedDraft.reviewComments ?? []).map(reviewCommentContextReference),
@@ -2827,10 +2847,12 @@ function toHydratedThreadDraft(
       ...(persistedDraft.environmentContexts ?? []).map(environmentContextReference),
       ...files.map(fileContextReference),
     ]),
-    images: hydrateImagesFromPersisted(persistedDraft.attachments),
+    images,
     files,
     nonPersistedImageIds: [],
-    persistedAttachments: [...persistedDraft.attachments],
+    persistedAttachments: persistedDraft.attachments.filter((attachment) =>
+      hydratedImageIds.has(attachment.id),
+    ),
     terminalContexts:
       persistedDraft.terminalContexts?.map((context) => ({
         ...context,
@@ -3855,13 +3877,12 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               }
               const duplicate = options?.allowDuplicates
                 ? undefined
-                : (knownFiles.get(key) ??
-                  existing.files.find(
+                : (existing.files.find(
                     (candidate) =>
                       composerFileNeedsReattach(candidate) &&
                       !replacements.has(candidate.id) &&
                       composerFileMatchesReattachMarker(candidate, file),
-                  ));
+                  ) ?? knownFiles.get(key));
               if (duplicate) {
                 if (composerFileNeedsReattach(duplicate) && !replacements.has(duplicate.id)) {
                   replacements.set(duplicate.id, file);
@@ -3874,7 +3895,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 existing.images.length + existing.files.length + accepted.length >=
                 PROVIDER_SEND_TURN_MAX_ATTACHMENTS
               ) {
-                break;
+                continue;
               }
               accepted.push(file);
               knownIds.add(file.id);
@@ -4679,6 +4700,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const destinationEnvironmentId =
               typeof to === "string"
                 ? (state.draftThreadsByThreadKey[toKey]?.environmentId ??
+                  queuedRunEditThreadRef(toKey)?.environmentId ??
                   parseScopedThreadKey(toKey)?.environmentId ??
                   null)
                 : to.environmentId;

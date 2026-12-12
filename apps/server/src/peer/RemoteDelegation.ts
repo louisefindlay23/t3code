@@ -275,6 +275,7 @@ const make = Effect.gen(function* () {
       const parent = yield* threads.getThreadRecords(scope.thread.threadId, ["runs"]).pipe(
         Effect.mapError(
           () =>
+            // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure with no cause field; any failed read is reported as thread not found
             new OrchestratorMcpFailure({
               code: "thread_not_found",
               message: "The calling thread was not found.",
@@ -361,6 +362,7 @@ const make = Effect.gen(function* () {
           Effect.map(Option.getOrUndefined),
           Effect.mapError(
             () =>
+              // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure with no cause field; the project read error is not shown to the agent
               new OrchestratorMcpFailure({
                 code: "invalid_request",
                 message: "Unable to read the parent project for worktree isolation.",
@@ -381,6 +383,7 @@ const make = Effect.gen(function* () {
           .pipe(
             Effect.mapError(
               () =>
+                // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure with no cause field; the git error is not shown to the agent
                 new OrchestratorMcpFailure({
                   code: "invalid_request",
                   message: "Unable to resolve the parent checkout commit for worktree isolation.",
