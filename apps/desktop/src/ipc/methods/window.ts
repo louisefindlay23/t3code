@@ -5,6 +5,7 @@ import {
   DatabaseMigrationProgress,
   DesktopEnvironmentBootstrapSchema,
   DesktopMediaReadSchema,
+  DesktopOpenWindowInputSchema,
   DesktopThemeSchema,
   EDITORS,
   EditorId,
@@ -32,6 +33,8 @@ import * as DesktopBackendConfiguration from "../../backend/DesktopBackendConfig
 import * as DesktopBackendManager from "../../backend/DesktopBackendManager.ts";
 import * as DesktopBackendPool from "../../backend/DesktopBackendPool.ts";
 import * as DesktopLocalEnvironmentAuth from "../../backend/DesktopLocalEnvironmentAuth.ts";
+import * as DesktopClockFormat from "../../app/DesktopClockFormat.ts";
+import * as DesktopCustomFrontend from "../../app/DesktopCustomFrontend.ts";
 import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
 import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
 import * as DesktopPrimaryPaste from "../../app/DesktopPrimaryPaste.ts";
@@ -46,11 +49,13 @@ import * as ElectronMenu from "../../electron/ElectronMenu.ts";
 import * as ElectronShell from "../../electron/ElectronShell.ts";
 import * as ElectronTheme from "../../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
+import * as DesktopWindow from "../../window/DesktopWindow.ts";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
 import * as MacPermissions from "../../permissions/MacPermissions.ts";
 import { safariPermissionCheck } from "../../preview/BrowserImport/SafariPermission.ts";
 import { m } from "../../i18n/messages.ts";
+import { pickCustomFrontend } from "../../window/DesktopFrontendPicker.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import {
@@ -70,6 +75,23 @@ const ContextMenuInput = Schema.Struct({
   source: Schema.optionalKey(ContextMenuSource),
 });
 
+/** The app window that sent the request, or none when the sender is not an app window. */
+const senderAppWindow = Effect.fn("desktop.ipc.window.senderAppWindow")(function* (
+  event: { readonly sender: { readonly id: number } } | undefined,
+) {
+  if (event === undefined) return Option.none<Electron.BrowserWindow>();
+  return yield* (yield* ElectronWindow.ElectronWindow).appWindowForSender(event.sender);
+});
+
+/** Dialogs and menus attach to the window that asked for them. */
+const dialogOwner = Effect.fn("desktop.ipc.window.dialogOwner")(function* (
+  event: { readonly sender: { readonly id: number } } | undefined,
+) {
+  const sender = yield* senderAppWindow(event);
+  if (Option.isSome(sender)) return sender;
+  return yield* (yield* ElectronWindow.ElectronWindow).focusedMainOrFirst;
+});
+
 function toWebSocketBaseUrl(httpBaseUrl: URL): string {
   const url = new URL(httpBaseUrl.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -83,6 +105,37 @@ export const getDatabaseMigrationProgress = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.window.getDatabaseMigrationProgress")(function* () {
     const state = yield* DesktopState.DesktopState;
     return yield* Ref.get(state.databaseMigrationProgress);
+  }),
+});
+
+export const isCustomFrontend = DesktopIpc.makeSyncIpcMethod({
+  channel: IpcChannels.IS_CUSTOM_FRONTEND_CHANNEL,
+  result: Schema.Boolean,
+  handler: Effect.fn("desktop.ipc.window.isCustomFrontend")(function* () {
+    return (yield* DesktopCustomFrontend.DesktopCustomFrontend).current() !== undefined;
+  }),
+});
+
+export const restoreBundledFrontend = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.RESTORE_BUNDLED_FRONTEND_CHANNEL,
+  payload: Schema.Void,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.restoreBundledFrontend")(function* () {
+    yield* (yield* DesktopCustomFrontend.DesktopCustomFrontend).restore;
+  }),
+});
+
+export const chooseCustomFrontend = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.CHOOSE_CUSTOM_FRONTEND_CHANNEL,
+  payload: Schema.Void,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.chooseCustomFrontend")(function* () {
+    const frontend = yield* DesktopCustomFrontend.DesktopCustomFrontend;
+    const settings = yield* DesktopAppSettings.DesktopAppSettings;
+    yield* pickCustomFrontend(
+      settings.get.pipe(Effect.map((current) => current.customFrontend)),
+      frontend.choose,
+    );
   }),
 });
 
@@ -129,7 +182,11 @@ export const getSystemLocale = DesktopIpc.makeSyncIpcMethod({
   result: Schema.String,
   handler: Effect.fn("desktop.ipc.window.getSystemLocale")(function* () {
     const electronApp = yield* ElectronApp.ElectronApp;
-    return yield* electronApp.systemLocale;
+    const clockFormat = yield* DesktopClockFormat.DesktopClockFormat;
+    const locale = yield* electronApp.systemLocale;
+    return clockFormat.hourCycle
+      ? ElectronApp.toSystemLocaleTag(locale, clockFormat.hourCycle)
+      : locale;
   }),
 });
 
@@ -154,9 +211,8 @@ export const getPreferredSystemLanguages = DesktopIpc.makeSyncIpcMethod({
 export const getWindowFullscreenState = DesktopIpc.makeSyncIpcMethod({
   channel: IpcChannels.GET_WINDOW_FULLSCREEN_STATE_CHANNEL,
   result: Schema.Boolean,
-  handler: Effect.fn("desktop.ipc.window.getWindowFullscreenState")(function* () {
-    const electronWindow = yield* ElectronWindow.ElectronWindow;
-    const window = yield* electronWindow.currentMainOrFirst;
+  handler: Effect.fn("desktop.ipc.window.getWindowFullscreenState")(function* (event) {
+    const window = yield* senderAppWindow(event);
     return Option.isSome(window) && window.value.isFullScreen();
   }),
 });
@@ -269,9 +325,8 @@ export const pickFolder = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PICK_FOLDER_CHANNEL,
   payload: Schema.UndefinedOr(PickFolderOptionsSchema),
   result: Schema.NullOr(Schema.String),
-  handler: Effect.fn("desktop.ipc.window.pickFolder")(function* (options) {
+  handler: Effect.fn("desktop.ipc.window.pickFolder")(function* (options, event) {
     const dialog = yield* ElectronDialog.ElectronDialog;
-    const electronWindow = yield* ElectronWindow.ElectronWindow;
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
     const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
     const wslEnvironment = yield* DesktopWslEnvironment.DesktopWslEnvironment;
@@ -302,7 +357,7 @@ export const pickFolder = DesktopIpc.makeIpcMethod({
         )
       : environment.resolvePickFolderDefaultPath(options);
     const selectedPath = yield* dialog.pickFolder({
-      owner: yield* electronWindow.focusedMainOrFirst,
+      owner: yield* dialogOwner(event),
       defaultPath,
     });
     if (Option.isNone(selectedPath)) {
@@ -345,15 +400,14 @@ export const pickProjectFavicon = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PICK_PROJECT_FAVICON_CHANNEL,
   payload: Schema.UndefinedOr(Schema.String),
   result: Schema.NullOr(Schema.String),
-  handler: Effect.fn("desktop.ipc.window.pickProjectFavicon")(function* (initialPath) {
+  handler: Effect.fn("desktop.ipc.window.pickProjectFavicon")(function* (initialPath, event) {
     const dialog = yield* ElectronDialog.ElectronDialog;
-    const electronWindow = yield* ElectronWindow.ElectronWindow;
     const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
     if (!(yield* appSettings.get).localEnvironmentEnabled) {
       return null;
     }
     const paths = yield* dialog.pickFiles({
-      owner: yield* electronWindow.focusedMainOrFirst,
+      owner: yield* dialogOwner(event),
       defaultPath: Option.fromNullishOr(initialPath),
       multiple: false,
       filters: [
@@ -381,10 +435,9 @@ export const showContextMenu = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.CONTEXT_MENU_CHANNEL,
   payload: ContextMenuInput,
   result: Schema.NullOr(Schema.String),
-  handler: Effect.fn("desktop.ipc.window.showContextMenu")(function* (input) {
+  handler: Effect.fn("desktop.ipc.window.showContextMenu")(function* (input, event) {
     const electronMenu = yield* ElectronMenu.ElectronMenu;
-    const electronWindow = yield* ElectronWindow.ElectronWindow;
-    const window = yield* electronWindow.focusedMainOrFirst;
+    const window = yield* dialogOwner(event);
     if (Option.isNone(window)) {
       return null;
     }
@@ -423,39 +476,107 @@ export const readMedia = DesktopIpc.makeIpcMethod({
   payload: Schema.String,
   result: Schema.NullOr(DesktopMediaReadSchema),
   handler: Effect.fn("desktop.ipc.window.readMedia")(function* (url, event) {
-    const window = yield* (yield* ElectronWindow.ElectronWindow).main;
-    if (
-      event === undefined ||
-      Option.isNone(window) ||
-      window.value.webContents.id !== event.sender.id ||
-      !/^https?:$/.test(URL.parse(url)?.protocol ?? "")
-    ) {
+    const window = yield* senderAppWindow(event);
+    if (Option.isNone(window) || !/^https?:$/.test(URL.parse(url)?.protocol ?? "")) {
       return null;
     }
     const session = window.value.webContents.session;
     return yield* Effect.tryPromise({
       try: async () => {
         // Like an <img>, send the session's cookies.
-        const response = await session.fetch(url, { credentials: "include" });
+        const abort = new AbortController();
+        const response = await session.fetch(url, {
+          credentials: "include",
+          signal: abort.signal,
+        });
         const mimeType = response.headers.get("content-type") ?? "";
         if (!response.ok || !response.body) {
           await response.body?.cancel();
           return { status: response.status, mimeType, data: new Uint8Array() };
         }
         // The whole body crosses IPC, so stop before a huge file can exhaust main-process memory.
+        // Aborting closes the connection; cancelling the body alone leaves it open in session.fetch.
+        const tooLarge = async () => {
+          abort.abort();
+          await response.body?.cancel().catch(() => undefined);
+          return { status: 413, mimeType, data: new Uint8Array() };
+        };
+        const declared = Number(response.headers.get("content-length") ?? "");
+        if (declared > READ_MEDIA_MAX_BYTES) return await tooLarge();
+        // Fill one buffer of the declared size so the file is held once, not as chunks plus a copy.
+        let buffer = Number.isSafeInteger(declared) && declared > 0 ? Buffer.alloc(declared) : null;
         const chunks: Uint8Array[] = [];
         let size = 0;
         for await (const chunk of response.body) {
-          size += chunk.byteLength;
-          if (size > READ_MEDIA_MAX_BYTES) {
-            return { status: 413, mimeType, data: new Uint8Array() };
+          if (size + chunk.byteLength > READ_MEDIA_MAX_BYTES) return await tooLarge();
+          if (buffer && size + chunk.byteLength <= buffer.byteLength) {
+            buffer.set(chunk, size);
+          } else {
+            // A decoded body can outgrow its Content-Length (gzip); collect the rest as chunks.
+            if (buffer) chunks.push(buffer.subarray(0, size));
+            buffer = null;
+            chunks.push(chunk);
           }
-          chunks.push(chunk);
+          size += chunk.byteLength;
         }
-        return { status: response.status, mimeType, data: Buffer.concat(chunks) };
+        const data = buffer
+          ? size === buffer.byteLength
+            ? buffer
+            : Buffer.from(buffer.subarray(0, size))
+          : Buffer.concat(chunks, size);
+        return { status: response.status, mimeType, data };
       },
       catch: (cause) => new MediaReadError({ message: "Could not read media.", cause }),
     }).pipe(Effect.orElseSucceed(() => null));
+  }),
+});
+
+export const writeClipboardPng = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.WRITE_CLIPBOARD_PNG_CHANNEL,
+  payload: Schema.Uint8Array,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.writeClipboardPng")(function* (png) {
+    yield* Effect.promise(() =>
+      Electron.clipboard.write([
+        new Electron.ClipboardItem({
+          "image/png": new Blob([Uint8Array.from(png)], { type: "image/png" }),
+        }),
+      ]),
+    );
+  }),
+});
+
+export const openWindow = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.OPEN_WINDOW_CHANNEL,
+  payload: DesktopOpenWindowInputSchema,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.openWindow")(function* (input) {
+    const desktopWindow = yield* DesktopWindow.DesktopWindow;
+    yield* desktopWindow
+      .openWindow({ route: input.route })
+      .pipe(Effect.catch((error) => Effect.logWarning("Could not open a window", { error })));
+  }),
+});
+
+export const getWindowName = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.GET_WINDOW_NAME_CHANNEL,
+  payload: Schema.Undefined,
+  result: Schema.NullOr(Schema.String),
+  handler: Effect.fn("desktop.ipc.window.getWindowName")(function* (_input, event) {
+    const window = yield* senderAppWindow(event);
+    if (Option.isNone(window)) return null;
+    return yield* (yield* DesktopWindow.DesktopWindow).windowName(window.value);
+  }),
+});
+
+export const setWindowName = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.SET_WINDOW_NAME_CHANNEL,
+  payload: Schema.NullOr(Schema.String),
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.setWindowName")(function* (name, event) {
+    const window = yield* senderAppWindow(event);
+    if (Option.isNone(window)) return;
+    yield* (yield* DesktopWindow.DesktopWindow).setWindowName(window.value, name);
   }),
 });
 
@@ -502,24 +623,25 @@ export const probeRemoteEditors = DesktopIpc.makeIpcMethod({
 
 export const pasteAsText = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PASTE_AS_TEXT_CHANNEL,
-  payload: Schema.Undefined,
+  payload: Schema.UndefinedOr(Schema.String),
   result: Schema.Void,
-  handler: Effect.fn("desktop.ipc.window.pasteAsText")(function* (_input, event) {
-    const electronWindow = yield* ElectronWindow.ElectronWindow;
-    const window = yield* electronWindow.main;
-    if (
-      event === undefined ||
-      Option.isNone(window) ||
-      window.value.isDestroyed() ||
-      window.value.webContents.id !== event.sender.id
-    ) {
+  handler: Effect.fn("desktop.ipc.window.pasteAsText")(function* (threadPopoutName, event) {
+    const window = yield* senderAppWindow(event);
+    if (Option.isNone(window) || window.value.isDestroyed()) {
       return;
     }
+    // The app prepared one window for this paste: the main window, or the pop-out it names. The
+    // keyboard can move while the request is on its way, and another window is not prepared.
+    const target =
+      threadPopoutName === undefined
+        ? window
+        : yield* (yield* DesktopWindow.DesktopWindow).threadPopout(threadPopoutName);
     const focused = Electron.webContents.getFocusedWebContents();
     if (
       focused &&
       !focused.isDestroyed() &&
-      Electron.BrowserWindow.fromWebContents(focused) === window.value
+      Option.isSome(target) &&
+      Electron.BrowserWindow.fromWebContents(focused) === target.value
     ) {
       focused.paste();
     }
@@ -531,16 +653,29 @@ export const revealWindow = DesktopIpc.makeIpcMethod({
   payload: Schema.Undefined,
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.window.revealWindow")(function* (_input, event) {
-    const electronWindow = yield* ElectronWindow.ElectronWindow;
-    const window = yield* electronWindow.main;
-    if (
-      event === undefined ||
-      Option.isNone(window) ||
-      window.value.webContents.id !== event.sender.id
-    ) {
+    const window = yield* senderAppWindow(event);
+    if (Option.isNone(window)) {
       return;
     }
-    yield* electronWindow.reveal(window.value);
+    yield* (yield* ElectronWindow.ElectronWindow).reveal(window.value);
+  }),
+});
+
+export const allowThreadPopout = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.ALLOW_THREAD_POPOUT_CHANNEL,
+  payload: Schema.String,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.allowThreadPopout")(function* (name) {
+    yield* (yield* DesktopWindow.DesktopWindow).allowThreadPopout(name);
+  }),
+});
+
+export const revealThreadPopout = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.REVEAL_THREAD_POPOUT_CHANNEL,
+  payload: Schema.String,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.revealThreadPopout")(function* (name) {
+    yield* (yield* DesktopWindow.DesktopWindow).revealThreadPopout(name);
   }),
 });
 
@@ -600,9 +735,8 @@ export const pickThemeFiles = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PICK_THEME_FILES_CHANNEL,
   payload: Schema.Undefined,
   result: Schema.NullOr(Schema.Array(PickedThemeFileSchema)),
-  handler: Effect.fn("desktop.ipc.window.pickThemeFiles")(function* () {
+  handler: Effect.fn("desktop.ipc.window.pickThemeFiles")(function* (_input, event) {
     const dialog = yield* ElectronDialog.ElectronDialog;
-    const electronWindow = yield* ElectronWindow.ElectronWindow;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const extensionsDir = path.join(yield* HostProcess.HomeDirectory, ".vscode", "extensions");
@@ -610,7 +744,7 @@ export const pickThemeFiles = DesktopIpc.makeIpcMethod({
       .exists(extensionsDir)
       .pipe(Effect.orElseSucceed(() => false));
     const paths = yield* dialog.pickFiles({
-      owner: yield* electronWindow.focusedMainOrFirst,
+      owner: yield* dialogOwner(event),
       defaultPath: defaultPath ? Option.some(extensionsDir) : Option.none(),
       filters: [{ name: "JSON", extensions: ["json"] }],
       multiple: true,

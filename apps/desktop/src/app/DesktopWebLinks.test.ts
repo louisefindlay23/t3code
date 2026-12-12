@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Stands in for an Electron webContents.
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeEvents from "node:events";
 import * as Effect from "effect/Effect";
@@ -15,6 +14,7 @@ const makeWindow = () => {
   const revealed: Array<unknown> = [];
   const open = () => {
     const webContents = Object.assign(new NodeEvents.EventEmitter(), {
+      id: 1,
       isDestroyed: () => false,
       send: (channel: string, url: string) => {
         if (channel === WEB_LINK_OPEN_CHANNEL) sent.push(url);
@@ -51,31 +51,33 @@ const makeWindow = () => {
         ElectronWindow.ElectronWindow.of({
           main: Effect.sync(() => window),
           currentMainOrFirst: Effect.sync(() => window),
+          appWindows: Effect.sync(() => Option.toArray(window)),
+          appWindowForSender: () => Effect.sync(() => window),
           reveal: (target: Electron.BrowserWindow) => Effect.sync(() => void revealed.push(target)),
         } as unknown as ElectronWindow.ElectronWindow["Service"]),
       ),
     ),
   );
-  return { sent, revealed, layer, reload, close, reopen };
+  return { sent, revealed, layer, reload, close, reopen, sender: { id: 1 } };
 };
 
 describe("DesktopWebLinks", () => {
   it.effect("holds links until the renderer listens, then delivers them in order", () => {
-    const { sent, revealed, layer } = makeWindow();
+    const { sent, revealed, layer, sender } = makeWindow();
     return Effect.gen(function* () {
       const webLinks = yield* DesktopWebLinks.DesktopWebLinks;
       yield* webLinks.receive("https://example.com/first");
       yield* webLinks.receive("https://example.com/second");
       assert.deepStrictEqual(sent, []);
 
-      yield* webLinks.setRendererReady(true);
+      yield* webLinks.setRendererReady(true, sender);
       assert.deepStrictEqual(sent, ["https://example.com/first", "https://example.com/second"]);
       assert.strictEqual(revealed.length, 1);
 
       yield* webLinks.receive("https://example.com/third");
       assert.deepStrictEqual(sent.at(-1), "https://example.com/third");
 
-      yield* webLinks.setRendererReady(false);
+      yield* webLinks.setRendererReady(false, sender);
       yield* webLinks.receive("https://example.com/fourth");
       assert.strictEqual(sent.length, 3);
       assert.strictEqual(revealed.length, 2);
@@ -83,7 +85,7 @@ describe("DesktopWebLinks", () => {
   });
 
   it.effect("asks for a window when a link arrives after the main window closed", () => {
-    const { sent, revealed, layer, close, reopen } = makeWindow();
+    const { sent, revealed, layer, close, reopen, sender } = makeWindow();
     return Effect.gen(function* () {
       const webLinks = yield* DesktopWebLinks.DesktopWebLinks;
       close();
@@ -91,7 +93,7 @@ describe("DesktopWebLinks", () => {
       assert.strictEqual(revealed.length, 0);
 
       reopen();
-      yield* webLinks.setRendererReady(true);
+      yield* webLinks.setRendererReady(true, sender);
       assert.deepStrictEqual(sent, ["https://example.com/at-launch"]);
       assert.strictEqual(revealed.length, 1);
 
@@ -101,7 +103,7 @@ describe("DesktopWebLinks", () => {
       assert.strictEqual(revealed.length, 2);
 
       reopen();
-      yield* webLinks.setRendererReady(true);
+      yield* webLinks.setRendererReady(true, sender);
       assert.deepStrictEqual(sent, [
         "https://example.com/at-launch",
         "https://example.com/after-close",

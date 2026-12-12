@@ -432,6 +432,7 @@ import {
   ServerProcessResourceHistoryResult,
   ServerSignalProcessInput,
   ServerSignalProcessResult,
+  HostShutdownError,
   ServerUpsertKeybindingInput,
   ServerUpsertKeybindingResult,
 } from "./server.ts";
@@ -689,6 +690,7 @@ export const WS_METHODS = {
   serverListTextGeneratorModels: "server.listTextGeneratorModels",
   serverPrepareTriage: "server.prepareTriage",
   serverSignalProcess: "server.signalProcess",
+  serverShutdownHost: "server.shutdownHost",
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
@@ -1079,8 +1081,16 @@ const WsThreadHandoffStartRpc = Rpc.make(WS_METHODS.threadHandoffStart, {
 });
 
 const WsThreadHandoffCancelRpc = Rpc.make(WS_METHODS.threadHandoffCancel, {
-  /** With `turnItemId` it declines that request; without, it cancels a move waiting on its turn. */
-  payload: Schema.Struct({ threadId: ThreadId, turnItemId: Schema.optional(TurnItemId) }),
+  /**
+   * With `turnItemId` it declines that request; without, it cancels a move waiting on its turn
+   * or clears a failed one. `handoffId` limits it to that move, so a stale dismiss can't end a
+   * newer one.
+   */
+  payload: Schema.Struct({
+    threadId: ThreadId,
+    turnItemId: Schema.optional(TurnItemId),
+    handoffId: Schema.optional(TrimmedNonEmptyString),
+  }),
   success: Schema.Struct({}),
   error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
 });
@@ -1348,6 +1358,11 @@ const WsServerSignalProcessRpc = Rpc.make(WS_METHODS.serverSignalProcess, {
   payload: ServerSignalProcessInput,
   success: ServerSignalProcessResult,
   error: EnvironmentAuthorizationError,
+});
+
+const WsServerShutdownHostRpc = Rpc.make(WS_METHODS.serverShutdownHost, {
+  payload: Schema.Struct({}),
+  error: Schema.Union([HostShutdownError, EnvironmentAuthorizationError]),
 });
 
 const WsCloudGetRelayClientStatusRpc = Rpc.make(WS_METHODS.cloudGetRelayClientStatus, {
@@ -2832,6 +2847,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,
+  WsServerShutdownHostRpc,
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,
   WsWorkflowsGetRpc,

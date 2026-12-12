@@ -9,7 +9,11 @@ import { msg } from "gt-react";
 import { isWebUrl } from "./browser/webUrl";
 import { requestConfirmDialog } from "./confirmDialog";
 import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
-import { readBrowserClientSettings, writeBrowserClientSettings } from "./clientPersistenceStorage";
+import {
+  readBrowserClientSettings,
+  subscribeBrowserClientSettings,
+  writeBrowserClientSettings,
+} from "./clientPersistenceStorage";
 import { m } from "./i18n/messages";
 
 let cachedApi: LocalApi | undefined;
@@ -36,7 +40,16 @@ export function createLocalApi(): LocalApi {
         }
 
         if (!isWebUrl(url)) throw new Error(m(msg("Unable to open link.")));
-        window.open(url, "_blank", "noopener,noreferrer");
+        // `noopener` makes open() return null even on success, so open a blank tab to detect a
+        // blocked pop-up, then navigate it through a `noreferrer` link to keep our origin private.
+        const opened = window.open("", "_blank");
+        if (!opened) throw new Error(m(msg("Unable to open link.")));
+        opened.opener = null;
+        const link = opened.document.createElement("a");
+        link.href = url;
+        link.rel = "noreferrer";
+        opened.document.body.append(link);
+        link.click();
       },
       openSystemSettings: async (pane) => {
         if (!window.desktopBridge) {
@@ -79,6 +92,10 @@ export function createLocalApi(): LocalApi {
         }
         writeBrowserClientSettings(settings);
       },
+      onClientSettingsChange: (listener) =>
+        window.desktopBridge
+          ? window.desktopBridge.onClientSettingsChange(listener)
+          : subscribeBrowserClientSettings(listener),
     },
   };
 }

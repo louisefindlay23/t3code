@@ -27,6 +27,7 @@ vi.mock("electron", async (importOriginal) => ({
         bounds: { x: 0, y: 0, width: 1920, height: 1080 },
       },
     ]),
+    getDisplayMatching: vi.fn(() => ({ workAreaSize: { width: 1024, height: 1040 } })),
   },
 }));
 
@@ -114,6 +115,7 @@ function makeFakeBrowserWindow() {
   const window = {
     close: vi.fn(),
     focus: vi.fn(),
+    getBackgroundColor: vi.fn(() => "#000000"),
     getBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
     getNormalBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
     isDestroyed: vi.fn(() => false),
@@ -176,6 +178,7 @@ const layerDesktopClientSettings = Layer.mock(DesktopClientSettings.DesktopClien
 
 const layerElectronApp = Layer.mock(ElectronApp.ElectronApp)({
   quit: Effect.void,
+  preferredSystemLanguages: Effect.succeed(["en-US"]),
 });
 
 const layerDesktopAssets = Layer.succeed(DesktopAssets.DesktopAssets, {
@@ -280,12 +283,15 @@ function layerTest(input: {
         }
         return { settings: desktopSettings, changed };
       }),
+    setMainWindowName: () => Effect.die("unexpected window rename"),
+    setAdditionalWindows: () => Effect.die("unexpected additional windows update"),
     setServerExposureMode: () => Effect.die("unexpected server exposure update"),
     setTailscaleServe: () => Effect.die("unexpected Tailscale Serve update"),
     setUpdateChannel: () => Effect.die("unexpected update channel change"),
     setWslBackendEnabled: () => Effect.die("unexpected WSL backend toggle"),
     setWslDistro: () => Effect.die("unexpected WSL distro change"),
     setWslOnly: () => Effect.die("unexpected WSL-only toggle"),
+    setCustomFrontend: () => Effect.die("unexpected custom frontend change"),
     setLocalEnvironmentEnabled: () => Effect.die("unexpected local environment toggle"),
     applyWslWindowsFallback: Effect.die("unexpected WSL Windows fallback"),
     applyWslWindowsFallbackInMemory: Effect.die("unexpected WSL Windows fallback"),
@@ -308,6 +314,8 @@ function layerTest(input: {
       input.focusedWindow === undefined
         ? Ref.get(input.mainWindow)
         : Effect.succeedSome(input.focusedWindow),
+    appWindows: Ref.get(input.mainWindow).pipe(Effect.map(Option.toArray)),
+    appWindowForSender: () => Ref.get(input.mainWindow),
     setMain: (window) => Ref.set(input.mainWindow, Option.some(window)),
     clearMain: () => Ref.set(input.mainWindow, Option.none()),
     prepareReveal: () => Effect.succeed(false),
@@ -344,6 +352,7 @@ function layerTest(input: {
         Layer.succeed(ElectronMenu.ElectronMenu, {
           pasteAndMatchStyle: Effect.void,
           setApplicationMenu: () => Effect.void,
+          setDockMenu: () => Effect.void,
           showContextMenu: () => Effect.succeedNone,
           popupTemplate: input.onPopupTemplate ?? (() => Effect.void),
         }),
@@ -355,6 +364,7 @@ function layerTest(input: {
             }),
           openSystemSettings: () => Effect.succeed(true),
           copyText: input.onCopyText ?? (() => Effect.void),
+          showItemInFolder: () => Effect.void,
         } satisfies ElectronShell.ElectronShell["Service"]),
         layerElectronTheme,
         layerElectronWindow,
@@ -368,7 +378,7 @@ function layerTest(input: {
         }),
         Layer.mock(PreviewManager.PreviewManager)({
           getBrowserSession: () => Effect.succeed({} as Electron.Session),
-          setMainWindow: input.setPreviewMainWindow ?? (() => Effect.void),
+          addAppWindow: input.setPreviewMainWindow ?? (() => Effect.void),
           prepareWebview: () => Effect.void,
           isBrowserPartition: (partition) => partition.startsWith("persist:t3code-preview-"),
           getBrowserPartition: () => Effect.succeed("persist:t3code-preview-test"),
@@ -703,7 +713,7 @@ describe("DesktopWindow", () => {
 
         assert.deepEqual(mainWindowBoundsUpdates, [{ x: 220, y: 140, width: 1380, height: 920 }]);
         assert.deepEqual(mainWindowMaximizedUpdates, [true]);
-        assert.equal(fakeWindow.getNormalBounds.mock.calls.length, 1);
+        assert.equal(fakeWindow.getNormalBounds.mock.calls.length, 2);
       }).pipe(Effect.provide(layer));
     }),
   );
@@ -930,6 +940,25 @@ describe("DesktopWindow", () => {
 
         assert.deepEqual(openedExternalUrls, ["https://example.com/docs"]);
 
+        // A thread pop-out needs a ticket for its exact name, and a ticket buys one window.
+        const popout = {
+          url: "about:blank",
+          frameName: "t3-thread-popout:1",
+        } as Electron.HandlerDetails;
+        assert.deepEqual(openHandler(popout), { action: "deny" });
+        yield* desktopWindow.allowThreadPopout("t3-thread-popout:1");
+        assert.deepEqual(openHandler({ ...popout, frameName: "other" }), { action: "deny" });
+        const admitted = openHandler(popout);
+        assert.strictEqual(admitted.action, "allow");
+        // It has the main window's title bar, and fits a display narrower than its default size.
+        const options =
+          admitted.action === "allow" ? admitted.overrideBrowserWindowOptions : undefined;
+        assert.deepEqual(
+          [options?.width, options?.height, options?.titleBarStyle],
+          [1024, 800, "hiddenInset"],
+        );
+        assert.deepEqual(openHandler(popout), { action: "deny" });
+
         const answerPermission = vi.mocked(
           fakeWindow.window.webContents.session.setPermissionRequestHandler,
         ).mock.lastCall?.[0];
@@ -991,5 +1020,36 @@ describe("DesktopWindow", () => {
         ]);
       }).pipe(Effect.provide(layer));
     }),
+  );
+
+  it.effect.each([
+    { platform: "linux" as const, expectedHeight: 52 },
+    { platform: "win32" as const, expectedHeight: 40 },
+  ])(
+    "sets titleBarOverlay height to $expectedHeight on $platform",
+    ({ platform, expectedHeight }) =>
+      Effect.gen(function* () {
+        const fakeWindow = makeFakeBrowserWindow();
+        const createdWindowOptions: Array<Electron.BrowserWindowConstructorOptions> = [];
+        const layer = layerTest({
+          window: fakeWindow.window,
+          createCount: yield* Ref.make(0),
+          mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+          platform,
+          createdWindowOptions,
+        });
+
+        yield* Effect.gen(function* () {
+          const desktopWindow = yield* DesktopWindow.DesktopWindow;
+          yield* desktopWindow.createMain;
+        }).pipe(Effect.provide(layer));
+
+        assert.equal(createdWindowOptions.length, 1);
+        const overlay = createdWindowOptions[0]?.titleBarOverlay;
+        assert.isObject(overlay);
+        if (typeof overlay === "object") {
+          assert.equal(overlay.height, expectedHeight);
+        }
+      }),
   );
 });

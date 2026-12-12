@@ -12,10 +12,15 @@ import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronMenu from "../electron/ElectronMenu.ts";
+import * as DesktopCustomFrontend from "../app/DesktopCustomFrontend.ts";
+import * as ElectronShell from "../electron/ElectronShell.ts";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { applyLanguage, m, onLocaleChange } from "../i18n/messages.ts";
+import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
+import { pickCustomFrontend } from "./DesktopFrontendPicker.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
 
 export class DesktopApplicationMenuActionError extends Schema.TaggedError<DesktopApplicationMenuActionError>()(
@@ -40,6 +45,9 @@ export class DesktopApplicationMenu extends Context.Service<
 type DesktopApplicationMenuRuntimeServices =
   | DesktopUpdates.DesktopUpdates
   | DesktopWindow.DesktopWindow
+  | ElectronShell.ElectronShell
+  | DesktopEnvironment.DesktopEnvironment
+  | ElectronWindow.ElectronWindow
   | ElectronDialog.ElectronDialog;
 
 const { logInfo: logUpdaterInfo } = makeComponentLogger("desktop-updater");
@@ -53,6 +61,15 @@ const dispatchMenuAction = Effect.fn("desktop.menu.dispatchMenuAction")(function
   yield* desktopWindow.dispatchMenuAction(action, {
     reveal: action !== "paste-as-text",
   });
+});
+
+const openNewWindow = Effect.fn("desktop.menu.openNewWindow")(function* (): Effect.fn.Return<
+  void,
+  DesktopWindow.DesktopWindowError,
+  DesktopWindow.DesktopWindow
+> {
+  const desktopWindow = yield* DesktopWindow.DesktopWindow;
+  yield* desktopWindow.openWindow();
 });
 
 const zoomMainWindow = Effect.fn("desktop.menu.zoomMainWindow")(function* (
@@ -171,6 +188,8 @@ const handleCheckForUpdatesMenuClick = Effect.gen(function* () {
 /** @public */
 export const make = Effect.gen(function* () {
   const electronMenu = yield* ElectronMenu.ElectronMenu;
+  const frontend = yield* DesktopCustomFrontend.DesktopCustomFrontend;
+  const settings = yield* DesktopAppSettings.DesktopAppSettings;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const electronApp = yield* ElectronApp.ElectronApp;
   const clientSettings = yield* Effect.serviceOption(DesktopClientSettings.DesktopClientSettings);
@@ -196,11 +215,26 @@ export const make = Effect.gen(function* () {
   };
 
   const configure = Effect.gen(function* () {
+    const saved = (yield* settings.get).customFrontend;
+    const active = frontend.current() !== undefined;
+    const source = saved && ("server" in saved ? saved.server : saved.directory);
+    const chooseFrontend = pickCustomFrontend(
+      settings.get.pipe(Effect.map((current) => current.customFrontend)),
+      frontend.choose,
+    );
+
     const checkForUpdatesClick = () => {
       runMenuEffect("check-for-updates", handleCheckForUpdatesMenuClick);
     };
     const settingsClick = () => {
       runMenuEffect("open-settings", dispatchMenuAction("open-settings"));
+    };
+    // No accelerator: the renderer's `window.new` keybinding owns the shortcut, so users can rebind it.
+    const newWindowClick = () => {
+      runMenuEffect("new-window", openNewWindow());
+    };
+    const renameWindowClick = () => {
+      runMenuEffect("rename-window", dispatchMenuAction("rename-window"));
     };
     const pasteAsTextClick = (
       _item: Electron.MenuItem,
@@ -259,6 +293,9 @@ export const make = Effect.gen(function* () {
       {
         label: m(msg({ context: "menu bar title" })`File`),
         submenu: [
+          { label: m(msg("New Window")), click: newWindowClick },
+          { label: m(msg("Rename Window...")), click: renameWindowClick },
+          { type: "separator" },
           ...(environment.platform === "darwin"
             ? []
             : [
@@ -342,6 +379,24 @@ export const make = Effect.gen(function* () {
             accelerator: environment.platform === "darwin" ? "Alt+Command+I" : "Ctrl+Shift+I",
             click: mainContentsClick("toggleDevTools"),
           },
+          {
+            label: m(msg("Use Custom Frontend…")),
+            click: () => runMenuEffect("use-custom-frontend", chooseFrontend),
+          },
+          ...(source
+            ? [
+                { label: source.replaceAll("&", "&&"), enabled: false },
+                ...(!active
+                  ? [{ label: m(msg("Saved frontend unavailable")), enabled: false }]
+                  : []),
+                {
+                  label: environment.isDevelopment
+                    ? m(msg("Restore Default Frontend"))
+                    : m(msg("Restore Bundled Frontend")),
+                  click: () => runMenuEffect("restore-frontend", frontend.restore),
+                },
+              ]
+            : []),
           { type: "separator" },
           { label: m(msg("Actual Size")), accelerator: "CmdOrCtrl+0", click: zoomClick("reset") },
           { label: m(msg("Zoom In")), accelerator: "CmdOrCtrl+=", click: zoomClick("in") },
@@ -416,6 +471,10 @@ export const make = Effect.gen(function* () {
     );
 
     yield* electronMenu.setApplicationMenu(template);
+    if (environment.platform === "darwin") {
+      // From the Dock, a new window opens on the current Space instead of jumping to another one.
+      yield* electronMenu.setDockMenu([{ label: m(msg("New Window")), click: newWindowClick }]);
+    }
   }).pipe(Effect.withSpan("desktop.menu.configure"));
 
   // Load the saved language before the first build so the menu never starts in English.
@@ -429,6 +488,7 @@ export const make = Effect.gen(function* () {
     }
   });
 
+  yield* frontend.onChange(() => runFork(configure));
   let rebuildsOnLocaleChange = false;
   return DesktopApplicationMenu.of({
     configure: applySavedLanguage.pipe(

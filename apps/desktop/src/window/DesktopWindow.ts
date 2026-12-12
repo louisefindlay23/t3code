@@ -48,12 +48,14 @@ import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import { m } from "../i18n/messages.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
+import { makeAltMenuTap } from "./AltMenuTap.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
+import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
 
-const TITLEBAR_HEIGHT = 40;
+const WINDOWS_TITLEBAR_HEIGHT = 40;
 
 class ContextMenuImageCopyError extends Schema.TaggedError<ContextMenuImageCopyError>()(
   "ContextMenuImageCopyError",
@@ -64,7 +66,7 @@ class ContextMenuImageCopyError extends Schema.TaggedError<ContextMenuImageCopyE
   }
 }
 // Match --workspace-topbar-height in apps/web/src/index.css; native macOS buttons stay 14 points at any zoom.
-const MACOS_WORKSPACE_TOPBAR_HEIGHT = 52;
+const WORKSPACE_TOPBAR_HEIGHT = 52;
 const MACOS_WINDOW_BUTTON_RADIUS = 7;
 
 function parseMailtoAddress(rawUrl: string): Option.Option<string> {
@@ -87,7 +89,7 @@ function syncMacosWindowButtons(window: Electron.BrowserWindow): void {
   window.setWindowButtonPosition({
     x: 16,
     y: Math.round(
-      (MACOS_WORKSPACE_TOPBAR_HEIGHT * window.webContents.getZoomFactor()) / 2 -
+      (WORKSPACE_TOPBAR_HEIGHT * window.webContents.getZoomFactor()) / 2 -
         MACOS_WINDOW_BUTTON_RADIUS,
     ),
   });
@@ -97,6 +99,8 @@ const TITLEBAR_COLOR = "#01000000"; // #00000000 does not work correctly on Linu
 const TITLEBAR_LIGHT_SYMBOL_COLOR = "#1f2937";
 const TITLEBAR_DARK_SYMBOL_COLOR = "#f8fafc";
 const MAIN_WINDOW_BOUNDS_PERSIST_DEBOUNCE_MS = 500;
+// Wide enough for the right panel to sit beside the chat instead of opening as a sheet.
+const THREAD_POPOUT_SIZE = { width: 1080, height: 800 } as const;
 const DEVELOPMENT_LOAD_RETRY_DELAYS_MS = [100, 250, 500, 1_000, 2_000] as const;
 const RENDERER_RECOVERY_RELOAD_DELAY_MS = 500;
 const RENDERER_RECOVERY_MAX_ATTEMPTS = 3;
@@ -134,6 +138,10 @@ export class DesktopWindow extends Context.Service<
   {
     readonly createMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly ensureMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
+    /** Opens another app window, at a renderer route such as a thread, or at the start page. */
+    readonly openWindow: (input?: {
+      readonly route?: string | undefined;
+    }) => Effect.Effect<void, DesktopWindowError>;
     readonly revealOrCreateMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly activate: Effect.Effect<void, DesktopWindowError>;
     readonly createMainIfBackendReady: Effect.Effect<void, DesktopWindowError>;
@@ -146,11 +154,34 @@ export class DesktopWindow extends Context.Service<
       action: string,
       options?: { readonly reveal?: boolean },
     ) => Effect.Effect<void, DesktopWindowError>;
+    /**
+     * Sends a capture's events to the window that was main when the capture was requested, so
+     * focusing another window mid-capture does not move the capture to that window's thread.
+     */
     readonly dispatchSnapShotEvent: (
       event: DesktopSnapShotEvent,
     ) => Effect.Effect<void, DesktopWindowError>;
+    /**
+     * Whether this renderer's window may deliver a pending capture: its own, or one with no live
+     * window, which it then takes so no other window delivers it too.
+     */
+    readonly claimSnapShot: (id: string, sender: { readonly id: number }) => Effect.Effect<boolean>;
+    /** Forgets a delivered capture's window. */
+    readonly releaseSnapShot: (id: string) => Effect.Effect<void>;
+    /** The name the user gave an app window, which replaces its thread title; null when unnamed. */
+    readonly windowName: (window: Electron.BrowserWindow) => Effect.Effect<string | null>;
+    /** Names an app window, or with null titles it after its thread again. Saved with the layout. */
+    readonly setWindowName: (
+      window: Electron.BrowserWindow,
+      name: string | null,
+    ) => Effect.Effect<void>;
     // Electron zoom roles target focused guests; zoomMain must always target the app.
     readonly zoomMain: (direction: MainWindowZoomDirection) => Effect.Effect<void>;
+    /** Lets the app's next `window.open("about:blank", name)` become a thread pop-out window. */
+    readonly allowThreadPopout: (name: string) => Effect.Effect<void>;
+    readonly revealThreadPopout: (name: string) => Effect.Effect<void>;
+    /** The open thread pop-out window that was admitted under `name`. */
+    readonly threadPopout: (name: string) => Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly runMainContentsCommand: (command: MainWindowContentsCommand) => Effect.Effect<void>;
     readonly syncAppearance: Effect.Effect<void>;
   }
@@ -270,6 +301,52 @@ export function resolveInitialMainWindowBounds(
   return DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE;
 }
 
+/** Where a window opens, what it shows, and whether its first bounds may be saved. */
+interface WindowPlacement {
+  readonly bounds:
+    | DesktopAppSettings.DesktopWindowBounds
+    | typeof DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE;
+  readonly maximized: boolean;
+  readonly route: string | null;
+  /** False while saved bounds could not be restored, so a missing display keeps them. */
+  readonly persistBounds: boolean;
+  /** The first window of a launch; development opens its DevTools. */
+  readonly primary: boolean;
+  /** The name the user gave the window, shown as its title instead of the page's. */
+  readonly name: string | null;
+}
+
+const NEW_WINDOW_CASCADE_OFFSET = 28;
+
+/** A new window takes the source window's size, shifted down and right, inside its display. */
+function resolveCascadedWindowBounds(
+  source: DesktopAppSettings.DesktopWindowBounds,
+  display: DisplayBounds,
+): DesktopAppSettings.DesktopWindowBounds {
+  const width = Math.min(source.width, display.width);
+  const height = Math.min(source.height, display.height);
+  const shifted = {
+    x: source.x + NEW_WINDOW_CASCADE_OFFSET,
+    y: source.y + NEW_WINDOW_CASCADE_OFFSET,
+  };
+  const fits =
+    shifted.x + width <= display.x + display.width &&
+    shifted.y + height <= display.y + display.height;
+  return {
+    x: fits ? shifted.x : display.x,
+    y: fits ? shifted.y : display.y,
+    width,
+    height,
+  };
+}
+
+/** The route after `#` in a hash-history renderer URL, if it is a safe same-app route. */
+function readRendererRoute(url: string): string | null {
+  const hash = URL.parse(url)?.hash ?? "";
+  // Keep the router's own encoding so loading `#<route>` lands on the same page.
+  return DesktopAppSettings.normalizeWindowRoute(hash.slice(1));
+}
+
 function buildConnectingSplashDataUrl(
   shouldUseDarkColors: boolean,
   progress: DatabaseMigrationProgress | null,
@@ -342,7 +419,7 @@ function getWindowTitleBarOptions(
       titleBarStyle: "hiddenInset",
       trafficLightPosition: {
         x: 16,
-        y: MACOS_WORKSPACE_TOPBAR_HEIGHT / 2 - MACOS_WINDOW_BUTTON_RADIUS,
+        y: WORKSPACE_TOPBAR_HEIGHT / 2 - MACOS_WINDOW_BUTTON_RADIUS,
       },
     };
   }
@@ -351,7 +428,7 @@ function getWindowTitleBarOptions(
     titleBarStyle: "hidden",
     titleBarOverlay: {
       color: TITLEBAR_COLOR,
-      height: TITLEBAR_HEIGHT,
+      height: platform === "win32" ? WINDOWS_TITLEBAR_HEIGHT : WORKSPACE_TOPBAR_HEIGHT,
       symbolColor: shouldUseDarkColors ? TITLEBAR_DARK_SYMBOL_COLOR : TITLEBAR_LIGHT_SYMBOL_COLOR,
     },
   };
@@ -416,13 +493,21 @@ export const make = Effect.gen(function* () {
   const context = yield* Effect.context<DesktopWindowRuntimeServices>();
   const runFork = Effect.runForkWith(context);
   const runPromise = Effect.runPromiseWith(context);
+  const runSync = Effect.runSyncWith(context);
   const mainWindowMutex = yield* Semaphore.make(1);
   const pendingMainReveals = new WeakMap<Electron.BrowserWindow, Effect.Effect<void>>();
   const revealMain = Effect.fn("desktop.window.revealMain")((window: Electron.BrowserWindow) =>
     Effect.suspend(() => pendingMainReveals.get(window) ?? electronWindow.reveal(window)),
   );
-  let flushMainWindowBounds: Effect.Effect<void> = Effect.void;
-  let remoteRequestHeaderOwner: Electron.BrowserWindow | null = null;
+  // App windows share one session, and it takes a single header listener, so they share one policy.
+  const remoteRequestHeaderWebContentsIds = new Set<number>();
+  let detachRemoteRequestHeaders: (() => void) | null = null;
+  // A thread pop-out is an empty window the main renderer draws into, so it shares that page's
+  // process and state. One IPC call from the app's top frame buys one window with that name.
+  const allowedThreadPopoutNames = new Set<string>();
+  const threadPopouts = new Map<string, Electron.BrowserWindow>();
+  // The theme as of the last sync, for the title bar of a pop-out opened after it.
+  let shouldUseDarkColors = false;
 
   const dismissConnectingSplash = Effect.gen(function* () {
     const splash = yield* Ref.getAndSet(splashWindowRef, Option.none());
@@ -442,6 +527,7 @@ export const make = Effect.gen(function* () {
     );
 
   const currentMainWindow = electronWindow.currentMainOrFirst.pipe(Effect.flatMap(withoutSplash));
+  const focusedMainWindow = electronWindow.focusedMainOrFirst.pipe(Effect.flatMap(withoutSplash));
 
   const zoomWindow = Effect.fn("desktop.window.zoomWindow")(function* (
     window: Electron.BrowserWindow,
@@ -452,22 +538,15 @@ export const make = Effect.gen(function* () {
       direction === "reset" ? 0 : webContents.getZoomLevel() + (direction === "in" ? 0.5 : -0.5),
     );
     if (environment.platform === "darwin") syncMacosWindowButtons(window);
+    for (const popout of threadPopouts.values()) {
+      popout.webContents.setZoomLevel(webContents.getZoomLevel());
+      if (environment.platform === "darwin") syncMacosWindowButtons(popout);
+    }
     // App zoom propagates to guests; restore each preview's own zoom.
     yield* previewManager.reapplyZoom();
   });
 
-  const createWindow = Effect.fn("desktop.window.createWindow")(function* (): Effect.fn.Return<
-    Option.Option<Electron.BrowserWindow>,
-    DesktopWindowError
-  > {
-    if (yield* Ref.get(desktopState.quitting)) return Option.none();
-    yield* previewManager.getBrowserSession();
-    const applicationUrl = getDesktopUrl(environment.isDevelopment);
-    const iconPaths = yield* assets.iconPaths;
-    const iconOption = getIconOption(iconPaths, environment.platform);
-    const shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
-    const persistedSettings = yield* desktopSettings.get;
-    const persistedBounds = persistedSettings.mainWindowBounds;
+  const readDisplayBounds = Effect.gen(function* () {
     const displayBoundsResult = yield* Effect.sync(() => {
       try {
         return {
@@ -478,20 +557,175 @@ export const make = Effect.gen(function* () {
         return { _tag: "Failure" as const, cause };
       }
     });
-    const displayBounds =
-      displayBoundsResult._tag === "Success"
-        ? displayBoundsResult.bounds
-        : yield* logWindowWarning("failed to read connected displays; using defaults", {
-            cause: displayBoundsResult.cause,
-          }).pipe(Effect.as<readonly Electron.Rectangle[]>([]));
-    const initialBounds = resolveInitialMainWindowBounds(persistedBounds, displayBounds);
+    return displayBoundsResult._tag === "Success"
+      ? displayBoundsResult.bounds
+      : yield* logWindowWarning("failed to read connected displays; using defaults", {
+          cause: displayBoundsResult.cause,
+        }).pipe(Effect.as<readonly Electron.Rectangle[]>([]));
+  });
+
+  const resolveMainPlacement = Effect.gen(function* () {
+    const persistedSettings = yield* desktopSettings.get;
+    const persistedBounds = persistedSettings.mainWindowBounds;
+    const initialBounds = resolveInitialMainWindowBounds(persistedBounds, yield* readDisplayBounds);
     const restoredPersistedBounds = persistedBounds !== null && initialBounds === persistedBounds;
     if (persistedBounds !== null && initialBounds === DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE) {
       yield* logWindowWarning("saved main window bounds could not be restored; using defaults");
     }
+    return {
+      bounds: initialBounds,
+      maximized: persistedSettings.mainWindowMaximized,
+      route: null,
+      persistBounds: persistedBounds === null || restoredPersistedBounds,
+      primary: true,
+      name: persistedSettings.mainWindowName,
+    } satisfies WindowPlacement;
+  });
+
+  /** A new window cascades from the focused app window; a restored one keeps its saved place. */
+  const resolveAdditionalPlacement = Effect.fn("desktop.window.resolveAdditionalPlacement")(
+    function* (input: {
+      readonly route: string | null;
+      readonly saved?: DesktopAppSettings.DesktopAdditionalWindow;
+    }) {
+      const displays = yield* readDisplayBounds;
+      if (input.saved !== undefined) {
+        const bounds = resolveInitialMainWindowBounds(input.saved.bounds, displays);
+        if (bounds !== DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE) {
+          return {
+            bounds,
+            maximized: input.saved.maximized,
+            route: input.route,
+            persistBounds: true,
+            primary: false,
+            name: input.saved.name,
+          } satisfies WindowPlacement;
+        }
+      }
+      const source = yield* focusedMainWindow;
+      const sourceBounds =
+        Option.isSome(source) && !source.value.isDestroyed()
+          ? source.value.getNormalBounds()
+          : null;
+      const display =
+        sourceBounds === null
+          ? undefined
+          : Electron.screen.getDisplayMatching(sourceBounds).workArea;
+      const bounds =
+        sourceBounds !== null && display !== undefined
+          ? (DesktopAppSettings.normalizeMainWindowBounds(
+              resolveCascadedWindowBounds(
+                {
+                  x: Math.round(sourceBounds.x),
+                  y: Math.round(sourceBounds.y),
+                  width: Math.round(sourceBounds.width),
+                  height: Math.round(sourceBounds.height),
+                },
+                display,
+              ),
+            ) ?? DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE)
+          : DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE;
+      return {
+        bounds,
+        maximized: false,
+        route: input.route,
+        persistBounds: true,
+        primary: false,
+        name: input.saved?.name ?? null,
+      } satisfies WindowPlacement;
+    },
+  );
+
+  // The window layout: the first live window saves as the main window, the rest as extras.
+  interface WindowSessionEntry {
+    readonly window: Electron.BrowserWindow;
+    /** Null while this window must not overwrite saved bounds. */
+    readonly read: () => {
+      readonly bounds: DesktopAppSettings.DesktopWindowBounds;
+      readonly maximized: boolean;
+    } | null;
+    readonly name: () => string | null;
+    readonly setName: (name: string | null) => void;
+  }
+  let sessionEntries: ReadonlyArray<WindowSessionEntry> = [];
+  let sessionPersistFiber: Fiber.Fiber<void, never> | undefined;
+  const writeWindowSession = Effect.gen(function* () {
+    const [primary, ...additional] = sessionEntries.filter((entry) => !entry.window.isDestroyed());
+    const primarySnapshot = primary?.read() ?? null;
+    if (primarySnapshot !== null) {
+      yield* desktopSettings.setMainWindowBounds(primarySnapshot.bounds, primarySnapshot.maximized);
+    }
+    if (primary === undefined) return;
+    yield* desktopSettings.setMainWindowName(primary.name());
+    yield* desktopSettings.setAdditionalWindows(
+      additional.flatMap((entry) => {
+        const snapshot = entry.read();
+        return snapshot === null
+          ? []
+          : [
+              {
+                ...snapshot,
+                route: readRendererRoute(entry.window.webContents.getURL()),
+                name: entry.name(),
+              },
+            ];
+      }),
+    );
+  }).pipe(
+    Effect.catch((error) =>
+      logWindowWarning("failed to persist window layout", { message: error.message }),
+    ),
+  );
+  // Writes run one after another, so a flush also waits for the write already in flight.
+  let sessionWriteFiber: Fiber.Fiber<void, never> | undefined;
+  const startSessionWrite = (): Fiber.Fiber<void, never> => {
+    const previous = sessionWriteFiber;
+    const next = runFork(
+      (previous === undefined ? Effect.void : Fiber.join(previous)).pipe(
+        Effect.andThen(writeWindowSession),
+      ),
+    );
+    sessionWriteFiber = next;
+    return next;
+  };
+  const clearSessionPersist = () => {
+    if (sessionPersistFiber === undefined) return;
+    const fiber = sessionPersistFiber;
+    sessionPersistFiber = undefined;
+    runFork(Fiber.interrupt(fiber));
+  };
+  const scheduleSessionPersist = () => {
+    clearSessionPersist();
+    sessionPersistFiber = runFork(
+      Effect.sleep(MAIN_WINDOW_BOUNDS_PERSIST_DEBOUNCE_MS).pipe(
+        Effect.andThen(
+          Effect.suspend(() => {
+            sessionPersistFiber = undefined;
+            return Fiber.join(startSessionWrite());
+          }),
+        ),
+      ),
+    );
+  };
+  const flushWindowSession = Effect.suspend(() => {
+    clearSessionPersist();
+    return Fiber.join(startSessionWrite());
+  });
+
+  const createWindow = Effect.fn("desktop.window.createWindow")(function* (
+    placement: WindowPlacement,
+  ): Effect.fn.Return<Option.Option<Electron.BrowserWindow>, DesktopWindowError> {
+    if (yield* Ref.get(desktopState.quitting)) return Option.none();
+    yield* previewManager.getBrowserSession();
+    const applicationUrl = getDesktopUrl(environment.isDevelopment);
+    const windowUrl =
+      placement.route === null ? applicationUrl : `${applicationUrl}#${placement.route}`;
+    const iconPaths = yield* assets.iconPaths;
+    const iconOption = getIconOption(iconPaths, environment.platform);
+    shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
     if (yield* Ref.get(desktopState.quitting)) return Option.none();
     const window = yield* electronWindow.create({
-      ...initialBounds,
+      ...placement.bounds,
       minWidth: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.width,
       minHeight: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.height,
       show: false,
@@ -499,7 +733,7 @@ export const make = Effect.gen(function* () {
       ...(environment.platform === "darwin" ? { disableAutoHideCursor: true } : {}),
       backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
       ...iconOption,
-      title: environment.displayName,
+      title: placement.name ?? environment.displayName,
       ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
       webPreferences: {
         preload: environment.preloadPath,
@@ -524,9 +758,7 @@ export const make = Effect.gen(function* () {
     if (environment.platform === "darwin") {
       window.setAutoHideCursor(false);
     }
-    let boundsPersistFiber: Fiber.Fiber<void, never> | undefined;
-    let pendingBoundsPersistFiber: Fiber.Fiber<void, never> | undefined;
-    let boundsPersistenceEnabled = persistedBounds === null || restoredPersistedBounds;
+    let boundsPersistenceEnabled = placement.persistBounds;
     let lastPersistableState: {
       readonly bounds: DesktopAppSettings.DesktopWindowBounds;
       readonly isMaximized: boolean;
@@ -559,30 +791,31 @@ export const make = Effect.gen(function* () {
         persistableBounds === null ? null : { bounds: persistableBounds, isMaximized };
       return lastPersistableState;
     };
+    // Read once now, so a window minimized before it ever moves still has a state to save.
+    const initialPersistableState = readPersistableState();
     const fallbackWindowBounds = boundsPersistenceEnabled
       ? null
-      : (readPersistableState()?.bounds ?? null);
-    const fallbackWindowMaximized = persistedSettings.mainWindowMaximized;
-    const persistCurrentBounds = (): Fiber.Fiber<void, never> | undefined => {
-      if (!boundsPersistenceEnabled) {
-        return pendingBoundsPersistFiber;
-      }
-      const state = readPersistableState();
-      if (state === null) {
-        return pendingBoundsPersistFiber;
-      }
-      pendingBoundsPersistFiber = runFork(
-        desktopSettings.setMainWindowBounds(state.bounds, state.isMaximized).pipe(
-          Effect.asVoid,
-          Effect.catch((error) =>
-            logWindowWarning("failed to persist main window bounds", {
-              message: error.message,
-            }),
-          ),
-        ),
-      );
-      return pendingBoundsPersistFiber;
+      : (initialPersistableState?.bounds ?? null);
+    const fallbackWindowMaximized = placement.maximized;
+    let windowName = placement.name;
+    let pageTitle = environment.displayName;
+    const syncWindowTitle = () => {
+      if (!window.isDestroyed()) window.setTitle(windowName ?? pageTitle);
     };
+    const sessionEntry: WindowSessionEntry = {
+      window,
+      read: () => {
+        if (!boundsPersistenceEnabled) return null;
+        const state = readPersistableState();
+        return state === null ? null : { bounds: state.bounds, maximized: state.isMaximized };
+      },
+      name: () => windowName,
+      setName: (name) => {
+        windowName = DesktopAppSettings.normalizeWindowName(name);
+        syncWindowTitle();
+      },
+    };
+    sessionEntries = [...sessionEntries, sessionEntry];
     const scheduleBoundsPersist = () => {
       const state = readPersistableState();
       if (
@@ -595,41 +828,10 @@ export const make = Effect.gen(function* () {
         return;
       }
       boundsPersistenceEnabled = true;
-      if (boundsPersistFiber !== undefined) {
-        const fiber = boundsPersistFiber;
-        boundsPersistFiber = undefined;
-        runFork(Fiber.interrupt(fiber));
-      }
-      boundsPersistFiber = runFork(
-        Effect.sleep(MAIN_WINDOW_BOUNDS_PERSIST_DEBOUNCE_MS).pipe(
-          Effect.andThen(
-            Effect.sync(() => {
-              boundsPersistFiber = undefined;
-              void persistCurrentBounds();
-            }),
-          ),
-        ),
-      );
+      scheduleSessionPersist();
     };
-    const clearBoundsPersist = () => {
-      if (boundsPersistFiber === undefined) {
-        return;
-      }
-      const fiber = boundsPersistFiber;
-      boundsPersistFiber = undefined;
-      runFork(Fiber.interrupt(fiber));
-    };
-    const flushBoundsPersist = Effect.sync(() => {
-      clearBoundsPersist();
-      return persistCurrentBounds();
-    }).pipe(
-      Effect.flatMap((fiber) =>
-        fiber === undefined ? Effect.void : Fiber.join(fiber).pipe(Effect.asVoid),
-      ),
-    );
-    flushMainWindowBounds = flushBoundsPersist;
 
-    yield* previewManager.setMainWindow(window);
+    yield* previewManager.addAppWindow(window);
     if (yield* Ref.get(desktopState.quitting)) {
       yield* electronWindow.destroyAll;
       return Option.none();
@@ -793,11 +995,31 @@ export const make = Effect.gen(function* () {
 
     // Popups from every frame in this window arrive here without a caller, so only web links
     // pass. The app opens editors and other applications over IPC.
-    window.webContents.setWindowOpenHandler(({ url }) => {
+    const openWebLink = ({ url }: { readonly url: string }) => {
       if (Option.isSome(ElectronShell.parseWebExternalUrl(url))) {
         void runPromise(electronShell.openExternal(url));
       }
-      return { action: "deny" };
+      return { action: "deny" } as const;
+    };
+    window.webContents.setWindowOpenHandler((details) => {
+      if (details.url !== "about:blank" || !allowedThreadPopoutNames.delete(details.frameName)) {
+        return openWebLink(details);
+      }
+      const { workAreaSize } = Electron.screen.getDisplayMatching(window.getBounds());
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          width: Math.min(THREAD_POPOUT_SIZE.width, workAreaSize.width),
+          height: Math.min(THREAD_POPOUT_SIZE.height, workAreaSize.height),
+          minWidth: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.width,
+          minHeight: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.height,
+          autoHideMenuBar: true,
+          backgroundColor: window.getBackgroundColor(),
+          ...iconOption,
+          // The chat draws its own header, like the main window.
+          ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
+        },
+      };
     });
     // Chromium asks this before handing a navigation to an OS protocol handler, and grants it
     // when nothing answers. External links are opened through ElectronShell only.
@@ -853,9 +1075,93 @@ export const make = Effect.gen(function* () {
         void runPromise(electronApp.quit);
       },
     });
+    // Closing or reloading one app window must leave the pop-outs of the others open.
+    const ownPopoutNames = new Set<string>();
+    window.webContents.on("did-create-window", (popout, { frameName }) => {
+      threadPopouts.set(frameName, popout);
+      ownPopoutNames.add(frameName);
+      // The app runs in this window's page. A covered or minimized page stops its frames,
+      // timers and resize observers, which would freeze every pop-out it draws.
+      holdBackgroundThrottlingOff(window.webContents, "thread-popouts", true);
+      popout.webContents.setZoomLevel(window.webContents.getZoomLevel());
+      if (environment.platform === "darwin") {
+        syncMacosWindowButtons(popout);
+        // The page that draws the pop-out runs in this window, so it hears the pop-out's state here.
+        // A pop-out opened from a full screen window starts full screen without an enter event.
+        // The page subscribes in the same task as `window.open`, so this message cannot beat it.
+        if (popout.isFullScreen()) {
+          window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, true, frameName);
+        }
+        popout.on("enter-full-screen", () => {
+          if (!window.isDestroyed()) {
+            window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, true, frameName);
+          }
+        });
+        popout.on("leave-full-screen", () => {
+          syncMacosWindowButtons(popout);
+          if (!window.isDestroyed()) {
+            window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, false, frameName);
+          }
+        });
+      }
+      popout.webContents.setWindowOpenHandler(openWebLink);
+      // A focused pop-out must not let the quit shortcut skip its confirmation.
+      popout.webContents.on("before-input-event", quitShortcutHandler);
+      // The document must stay the empty one the app draws into.
+      popout.webContents.on("will-navigate", (event, url) => {
+        event.preventDefault();
+        if (Option.isSome(ElectronShell.parseSafeExternalUrl(url))) {
+          void runPromise(electronShell.openExternal(url));
+        }
+      });
+      popout.once("closed", () => {
+        threadPopouts.delete(frameName);
+        ownPopoutNames.delete(frameName);
+        if (ownPopoutNames.size === 0 && !window.isDestroyed()) {
+          holdBackgroundThrottlingOff(window.webContents, "thread-popouts", false);
+        }
+      });
+    });
+    // A pop-out is empty once the page that draws it reloads, crashes or closes.
+    const closeThreadPopouts = () => {
+      for (const name of ownPopoutNames) threadPopouts.get(name)?.destroy();
+    };
+    // A committed load replaces the page. A link that `will-navigate` cancels does not.
+    window.webContents.on("did-navigate", closeThreadPopouts);
+    const altMenuTap =
+      environment.platform === "darwin"
+        ? undefined
+        : makeAltMenuTap(() => {
+            if (window.isDestroyed()) return;
+            Electron.Menu.getApplicationMenu()?.popup({
+              window,
+              x: 0,
+              y:
+                environment.platform === "win32"
+                  ? WINDOWS_TITLEBAR_HEIGHT
+                  : WORKSPACE_TOPBAR_HEIGHT,
+            });
+          });
+    if (altMenuTap) {
+      window.on("blur", altMenuTap.reset);
+      // A focused Browser page receives the keys instead of the app page.
+      window.webContents.on("did-attach-webview", (_event, contents) => {
+        contents.on("before-input-event", (_inputEvent, input) => {
+          // Agent input reaches unfocused pages too; only a page holding keyboard focus counts.
+          if (window.isDestroyed() || !contents.isFocused() || contents.focusedFrame === null) {
+            return;
+          }
+          altMenuTap.onKey(input);
+        });
+        contents.on("input-event", (_inputEvent, input) => {
+          if (input.type === "mouseDown" || input.type === "mouseWheel") altMenuTap.disarm();
+        });
+      });
+    }
     window.webContents.on("before-input-event", (event, input) => {
       quitShortcutHandler(event, input);
       if (window.isDestroyed()) return;
+      altMenuTap?.onKey(input);
       // Cmd/Ctrl+W reaches the renderer; DevTools uses the native menu shortcut.
       window.webContents.setIgnoreMenuShortcuts(
         (environment.platform === "darwin" ? input.meta : input.control) &&
@@ -872,6 +1178,7 @@ export const make = Effect.gen(function* () {
     });
     window.webContents.on("input-event", (_event, input) => {
       if (window.isDestroyed()) return;
+      if (input.type === "mouseDown" || input.type === "mouseWheel") altMenuTap?.disarm();
       if (input.type === "gestureScrollBegin") {
         window.webContents.send(TRACKPAD_SCROLL_BEGIN_CHANNEL);
       } else if (input.type === "gestureScrollEnd") {
@@ -884,19 +1191,30 @@ export const make = Effect.gen(function* () {
       runFork(zoomWindow(window, direction));
     });
 
-    // The renderer titles the window after the open thread; only a blank title
-    // falls back to the app name.
     window.on("page-title-updated", (event, title) => {
-      if (title.trim() !== "") return;
       event.preventDefault();
-      window.setTitle(environment.displayName);
+      pageTitle = title.trim() || environment.displayName;
+      syncWindowTitle();
     });
     window.on("resize", scheduleBoundsPersist);
     window.on("move", scheduleBoundsPersist);
     window.on("maximize", scheduleBoundsPersist);
     window.on("unmaximize", scheduleBoundsPersist);
     window.on("close", () => {
-      runFork(flushBoundsPersist);
+      // Quit destroys windows without "close", so this is the user closing one window.
+      // It leaves the saved layout unless it is the last one, whose place the next launch reuses.
+      const othersOpen = sessionEntries.some(
+        (entry) => entry !== sessionEntry && !entry.window.isDestroyed(),
+      );
+      const quitting = runSync(Ref.get(desktopState.quitting));
+      if (othersOpen && !quitting) {
+        sessionEntries = sessionEntries.filter((entry) => entry !== sessionEntry);
+      } else if (!quitting && environment.platform === "darwin") {
+        // The next window takes the closed one's place, not its name. Elsewhere this close quits.
+        windowName = null;
+      }
+      clearSessionPersist();
+      startSessionWrite();
     });
 
     if (environment.platform === "darwin") {
@@ -930,7 +1248,7 @@ export const make = Effect.gen(function* () {
       if (window.isDestroyed()) {
         return;
       }
-      void window.loadURL(applicationUrl).catch(() => undefined);
+      void window.loadURL(windowUrl).catch(() => undefined);
     };
     const scheduleDevelopmentLoadRetry = () => {
       if (developmentLoadRetryFiber !== undefined || window.isDestroyed()) {
@@ -970,6 +1288,7 @@ export const make = Effect.gen(function* () {
       }
       clearDevelopmentLoadRetry();
       developmentLoadRetryIndex = 0;
+      syncWindowTitle();
       if (environment.platform === "darwin") syncMacosWindowButtons(window);
     });
     window.webContents.on(
@@ -999,6 +1318,7 @@ export const make = Effect.gen(function* () {
       },
     );
     window.webContents.on("render-process-gone", (_event, details) => {
+      closeThreadPopouts();
       const recoverable =
         details.reason === "crashed" ||
         details.reason === "oom" ||
@@ -1062,7 +1382,7 @@ export const make = Effect.gen(function* () {
       firstRevealComplete = true;
       pendingMainReveals.delete(window);
       window.webContents.setBackgroundThrottling(true);
-      if (persistedSettings.mainWindowMaximized) window.maximize();
+      if (placement.maximized) window.maximize();
       yield* electronWindow.reveal(window);
       yield* dismissConnectingSplash;
     });
@@ -1072,14 +1392,15 @@ export const make = Effect.gen(function* () {
       void runPromise(revealWhenReady);
     });
 
-    // Desktop IPC only answers the main window, so register it before its renderer can call in.
+    // Desktop IPC only answers registered app windows, so register it before its renderer can call in.
     yield* electronWindow.setMain(window);
-    remoteRequestHeaderOwner = window;
-    const detachRemoteRequestHeaders = installMainWindowRemoteRequestHeaderPolicy(
+    const webContentsId = window.webContents.id;
+    remoteRequestHeaderWebContentsIds.add(webContentsId);
+    detachRemoteRequestHeaders ??= installMainWindowRemoteRequestHeaderPolicy(
       window.webContents.session,
       {
         desktopOrigin: getDesktopOrigin(environment.isDevelopment),
-        mainWebContentsId: window.webContents.id,
+        mainWebContentsIds: remoteRequestHeaderWebContentsIds,
         clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
         devServerOrigin: Option.getOrUndefined(
           Option.map(environment.devServerUrl, (url) => url.origin),
@@ -1088,29 +1409,67 @@ export const make = Effect.gen(function* () {
       },
     );
     loadApplication();
-    if (environment.isDevelopment) {
+    if (environment.isDevelopment && placement.primary) {
       window.webContents.openDevTools({ mode: "detach" });
     }
 
     window.on("closed", () => {
-      if (!backendHasStarted) mainClosedDuringStartup = true;
+      closeThreadPopouts();
+      sessionEntries = sessionEntries.filter((entry) => entry !== sessionEntry);
+      void runPromise(
+        Effect.gen(function* () {
+          yield* electronWindow.clearMain(Option.some(window));
+          // Startup recovery needs to know the user closed the app before the backend started.
+          if (!backendHasStarted && Option.isNone(yield* electronWindow.main)) {
+            mainClosedDuringStartup = true;
+          }
+        }),
+      );
       clearDevelopmentLoadRetry();
-      clearBoundsPersist();
-      if (remoteRequestHeaderOwner === window) {
-        remoteRequestHeaderOwner = null;
-        detachRemoteRequestHeaders();
+      remoteRequestHeaderWebContentsIds.delete(webContentsId);
+      if (remoteRequestHeaderWebContentsIds.size === 0) {
+        detachRemoteRequestHeaders?.();
+        detachRemoteRequestHeaders = null;
       }
-      void runPromise(electronWindow.clearMain(Option.some(window)));
     });
 
     return Option.some(window);
   });
 
+  const openAdditionalWindow = Effect.fn("desktop.window.openAdditionalWindow")(function* (input: {
+    readonly route: string | null;
+    readonly saved?: DesktopAppSettings.DesktopAdditionalWindow;
+  }) {
+    const window = yield* createWindow(yield* resolveAdditionalPlacement(input));
+    // Its first reveal focuses it, so it is the main window from the start.
+    if (Option.isSome(window)) yield* electronWindow.setMain(window.value);
+    return window;
+  });
+
+  // Extra windows from the last session reopen once per launch, after the first window.
+  let additionalWindowsRestored = false;
+  const restoreAdditionalWindows = Effect.gen(function* () {
+    if (additionalWindowsRestored) return;
+    additionalWindowsRestored = true;
+    const saved = (yield* desktopSettings.get).additionalWindows;
+    for (const window of saved) {
+      if (yield* Ref.get(desktopState.quitting)) return;
+      yield* openAdditionalWindow({ route: window.route, saved: window });
+    }
+    if (saved.length > 0) yield* logWindowInfo("restored windows", { count: saved.length });
+  }).pipe(
+    Effect.catch((error) =>
+      logWindowWarning("failed to restore windows", { message: error.message }),
+    ),
+    Effect.withSpan("desktop.window.restoreAdditionalWindows"),
+  );
+
   const createMain = Effect.gen(function* () {
-    const window = yield* createWindow();
+    const window = yield* createWindow(yield* resolveMainPlacement);
     if (Option.isSome(window)) {
       mainClosedDuringStartup = false;
       yield* logWindowInfo("main window created");
+      if (!additionalWindowsRestored) runFork(restoreAdditionalWindows);
     }
     return window;
   }).pipe(Effect.withSpan("desktop.window.createMain"));
@@ -1217,17 +1576,26 @@ export const make = Effect.gen(function* () {
     Effect.withSpan("desktop.window.showConnectingSplash"),
   );
 
+  /** Returns the window it sent to. `window` picks it instead of the main window. */
   const dispatchRendererEvent = Effect.fn("desktop.window.dispatchRendererEvent")(function* (
     channel: string,
     payload: unknown,
-    { reveal = true }: { readonly reveal?: boolean } = {},
+    {
+      reveal = true,
+      window: pinnedWindow,
+    }: { readonly reveal?: boolean; readonly window?: Electron.BrowserWindow | undefined } = {},
   ) {
-    if (yield* Ref.get(desktopState.quitting)) return;
-    // Only the main renderer loads the app preload that listens on these channels.
-    const existingWindow = yield* electronWindow.main;
-    if (Option.isNone(existingWindow) && (!reveal || (yield* waitingForBackend))) return;
+    if (yield* Ref.get(desktopState.quitting)) return Option.none<Electron.BrowserWindow>();
+    // Only app renderers load the app preload that listens on these channels.
+    const existingWindow =
+      pinnedWindow === undefined ? yield* electronWindow.main : Option.some(pinnedWindow);
+    if (Option.isNone(existingWindow) && (!reveal || (yield* waitingForBackend))) {
+      return Option.none<Electron.BrowserWindow>();
+    }
     const window = Option.isSome(existingWindow) ? existingWindow : yield* ensureMain;
-    if (Option.isNone(window) || window.value.isDestroyed()) return;
+    if (Option.isNone(window) || window.value.isDestroyed()) {
+      return Option.none<Electron.BrowserWindow>();
+    }
     const targetWindow = window.value;
     const send = Effect.sync(() => {
       if (!targetWindow.isDestroyed()) targetWindow.webContents.send(channel, payload);
@@ -1238,14 +1606,40 @@ export const make = Effect.gen(function* () {
       : send;
     if (targetWindow.webContents.isLoadingMainFrame()) {
       targetWindow.webContents.once("did-finish-load", () => void runPromise(dispatch));
-      return;
+      return Option.some(targetWindow);
     }
     yield* dispatch;
+    return Option.some(targetWindow);
   });
+
+  // Capture id to the webContents id of the window its events and pending file go to.
+  const snapShotWindows = new Map<string, number>();
+  const liveAppWindow = (webContentsId: number) =>
+    electronWindow.appWindows.pipe(
+      Effect.map((windows) =>
+        Option.fromNullishOr(
+          windows.find(
+            (window) => !window.isDestroyed() && window.webContents.id === webContentsId,
+          ),
+        ),
+      ),
+    );
 
   return DesktopWindow.of({
     createMain: createMain.pipe(Effect.flatMap(requireWindow)),
     ensureMain: ensureMain.pipe(Effect.flatMap(requireWindow)),
+    openWindow: Effect.fn("desktop.window.openWindow")(function* (input) {
+      if (yield* Ref.get(desktopState.quitting)) return;
+      const route = DesktopAppSettings.normalizeWindowRoute(input?.route) ?? null;
+      // Without any window yet, the first one is the main window at its saved place.
+      const main = yield* currentMainWindow;
+      if (Option.isNone(main)) {
+        const created = yield* ensureMain;
+        if (Option.isSome(created)) yield* revealMain(created.value);
+        if (route === null) return;
+      }
+      yield* openAdditionalWindow({ route }).pipe(mainWindowMutex.withPermits(1));
+    }),
     revealOrCreateMain,
     prepareCaptureReveal: Effect.gen(function* () {
       const existingWindow = yield* currentMainWindow;
@@ -1285,7 +1679,7 @@ export const make = Effect.gen(function* () {
     handleBackendNotReady: Ref.set(backendReadyRef, false).pipe(
       Effect.withSpan("desktop.window.handleBackendNotReady"),
     ),
-    flushMainWindowBounds: Effect.suspend(() => flushMainWindowBounds).pipe(
+    flushMainWindowBounds: flushWindowSession.pipe(
       Effect.withSpan("desktop.window.flushMainWindowBounds"),
     ),
     dispatchMenuAction: Effect.fn("desktop.window.dispatchMenuAction")(function* (action, options) {
@@ -1293,12 +1687,48 @@ export const make = Effect.gen(function* () {
       yield* dispatchRendererEvent(MENU_ACTION_CHANNEL, action, options);
     }),
     dispatchSnapShotEvent: Effect.fn("desktop.window.dispatchSnapShotEvent")(function* (event) {
-      yield* Effect.annotateCurrentSpan({
-        event: event.type,
-        captureId: "id" in event ? (event.id ?? null) : null,
-      });
-      yield* dispatchRendererEvent(SNAP_SHOT_EVENT_CHANNEL, event, {
+      const id = "id" in event ? event.id : undefined;
+      yield* Effect.annotateCurrentSpan({ event: event.type, captureId: id ?? null });
+      const ownerId = id === undefined ? undefined : snapShotWindows.get(id);
+      const owner = ownerId === undefined ? Option.none() : yield* liveAppWindow(ownerId);
+      const sentTo = yield* dispatchRendererEvent(SNAP_SHOT_EVENT_CHANNEL, event, {
         reveal: event.type === "started",
+        window: Option.getOrUndefined(owner),
+      });
+      if (id === undefined) return;
+      if (event.type === "failed") snapShotWindows.delete(id);
+      else if (Option.isSome(sentTo)) snapShotWindows.set(id, sentTo.value.webContents.id);
+    }),
+    claimSnapShot: Effect.fn("desktop.window.claimSnapShot")(function* (id, sender) {
+      const windows = yield* electronWindow.appWindows;
+      // Check and take in one step, so two windows draining at once cannot both take it.
+      return yield* Effect.sync(() => {
+        const ownerId = snapShotWindows.get(id);
+        if (ownerId === sender.id) return true;
+        const ownerIsLive = windows.some(
+          (window) => !window.isDestroyed() && window.webContents.id === ownerId,
+        );
+        if (ownerId !== undefined && ownerIsLive) return false;
+        snapShotWindows.set(id, sender.id);
+        return true;
+      });
+    }),
+    releaseSnapShot: Effect.fn("desktop.window.releaseSnapShot")(function (id) {
+      return Effect.sync(() => {
+        snapShotWindows.delete(id);
+      });
+    }),
+    windowName: Effect.fn("desktop.window.windowName")(function (window) {
+      return Effect.sync(
+        () => sessionEntries.find((entry) => entry.window === window)?.name() ?? null,
+      );
+    }),
+    setWindowName: Effect.fn("desktop.window.setWindowName")(function (window, name) {
+      return Effect.sync(() => {
+        const entry = sessionEntries.find((entry) => entry.window === window);
+        if (entry === undefined) return;
+        entry.setName(name);
+        scheduleSessionPersist();
       });
     }),
     zoomMain: Effect.fn("desktop.window.zoomMain")(function* (direction) {
@@ -1308,6 +1738,19 @@ export const make = Effect.gen(function* () {
         return;
       }
       yield* zoomWindow(window.value, direction);
+    }),
+    allowThreadPopout: Effect.fn("desktop.window.allowThreadPopout")(function* (name) {
+      yield* Effect.sync(() => {
+        allowedThreadPopoutNames.add(name);
+      });
+    }),
+    revealThreadPopout: Effect.fn("desktop.window.revealThreadPopout")(function* (name) {
+      const popout = threadPopouts.get(name);
+      if (popout && !popout.isDestroyed()) yield* electronWindow.reveal(popout);
+    }),
+    threadPopout: Effect.fn("desktop.window.threadPopout")(function* (name) {
+      const popout = yield* Effect.sync(() => threadPopouts.get(name));
+      return Option.filter(Option.fromNullishOr(popout), (open) => !open.isDestroyed());
     }),
     runMainContentsCommand: Effect.fn("desktop.window.runMainContentsCommand")(function* (command) {
       yield* Effect.annotateCurrentSpan({ command });
@@ -1320,10 +1763,14 @@ export const make = Effect.gen(function* () {
       else webContents.toggleDevTools();
     }),
     syncAppearance: Effect.gen(function* () {
-      const shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
+      shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
       yield* electronWindow.syncAllAppearance((window, { titleBarOverlay }) =>
         syncWindowAppearance(window, titleBarOverlay, shouldUseDarkColors, environment.platform),
       );
+      // Chromium makes a pop-out's window, so ElectronWindow does not know it has an overlay.
+      for (const popout of threadPopouts.values()) {
+        yield* syncWindowAppearance(popout, true, shouldUseDarkColors, environment.platform);
+      }
     }).pipe(Effect.withSpan("desktop.window.syncAppearance")),
   });
 });

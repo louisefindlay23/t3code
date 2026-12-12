@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- fake systemd binaries live in a temp dir.
+// oxlint-disable effecttsgo/node-builtin-import -- fake systemd binaries live in a temp dir.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -466,6 +466,21 @@ describe("AgentScope service", () => {
     );
   });
 
+  it.effect("says why agent scopes are off when XDG_RUNTIME_DIR is unset", () => {
+    const messages: string[] = [];
+    const logger = Logger.make(({ message }) => {
+      messages.push(String(message));
+    });
+    return withFakeSystemd(() => Effect.void, { noScopes: true }).pipe(
+      Effect.provide(Logger.layer([logger], { mergeWithExisting: false })),
+      Effect.map(() =>
+        expect(messages.filter((message) => message.startsWith("Agent scopes are"))).toEqual([
+          "Agent scopes are off: XDG_RUNTIME_DIR is not set",
+        ]),
+      ),
+    );
+  });
+
   it.effect("stops agents a killed server left before startup completes", () =>
     withFakeSystemd(
       ({ scope, calls, stateDir }) =>
@@ -481,6 +496,7 @@ describe("AgentScope service", () => {
             survivesRestart: true,
           });
           expect(sliceOf(terminal)).toBe("app-t3code-agents.slice");
+          expect(terminal.args).toContain("--no-ask-password");
           expect(stopsOf(calls)).toHaveLength(1);
         }),
       { leftovers: true },

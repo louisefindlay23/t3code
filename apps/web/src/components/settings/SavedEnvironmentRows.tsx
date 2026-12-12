@@ -7,6 +7,7 @@ import {
   PencilIcon,
   PinIcon,
   PinOffIcon,
+  PowerIcon,
   RouteIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
@@ -38,6 +39,7 @@ import { useSearchableSetting } from "./settingsSearch";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
 import { EnvironmentRoutesList } from "./EnvironmentRoutesList";
 import { RenameEnvironmentDialog } from "./RenameEnvironmentDialog";
+import { ShutdownHostDialog } from "./ShutdownHostDialog";
 import {
   ConnectionDiagnosisPanel,
   ConnectionDiagnosisSummary,
@@ -175,7 +177,9 @@ export function SavedBackendListRow({
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [diagnosisOpen, setDiagnosisOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
+  const [shutdownOpen, setShutdownOpen] = useState(false);
   const environmentId = environment.environmentId;
+  const canShutdown = useAtomValue(serverEnvironment.shutdownHost.permissionAtom(environmentId));
   const unsupported = environment.connection.phase === "unsupported";
   const blocked = unsupported && !hasSavedBearerRoute(environment.entry);
   const enabled = environment.entry.enabled && !unsupported;
@@ -411,6 +415,7 @@ export function SavedBackendListRow({
           })`${{ label: environment.label }} server`}
           fromVersion={lastDescriptor?.serverVersion}
           targetVersion={getServerUpdateTargetVersion()}
+          switchedOn={environment.entry.enabled}
           label={serverUpdateState.status === "failed" ? gt`Retry update` : gt`Update`}
         />
       ) : null}
@@ -521,11 +526,23 @@ export function SavedBackendListRow({
             </MenuItem>
           ) : null}
           <MenuSeparator />
+          {isConnected && canShutdown ? (
+            <MenuItem variant="destructive" onClick={() => setShutdownOpen(true)}>
+              <PowerIcon />
+              <T>Shut Down Machine…</T>
+            </MenuItem>
+          ) : null}
           <MenuItem variant="destructive" onClick={() => onRemove(environment)}>
             {isRemoving ? gt`Removing…` : gt`Remove from this device…`}
           </MenuItem>
         </MenuPopup>
       </Menu>
+      <ShutdownHostDialog
+        environmentId={environmentId}
+        label={environment.label}
+        open={shutdownOpen}
+        onOpenChange={setShutdownOpen}
+      />
       <RenameEnvironmentDialog
         open={renameOpen}
         onOpenChange={setRenameOpen}

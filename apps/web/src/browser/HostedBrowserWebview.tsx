@@ -3,8 +3,10 @@ import type {
   PreviewViewportSetting,
   ScopedThreadRef,
 } from "@t3tools/contracts";
+import { T } from "gt-react";
+import { AppWindowIcon } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { previewBridge } from "~/components/preview/previewBridge";
 import {
@@ -13,9 +15,10 @@ import {
 } from "~/components/preview/thumbButtons";
 import { usePreviewBridge } from "~/components/preview/usePreviewBridge";
 import { useThreadPreviewState } from "~/previewStateStore";
+import { Button } from "~/components/ui/button";
 import { useClientSettingsHydrated } from "~/hooks/useSettings";
 import { useViewportSize } from "~/hooks/useViewportSize";
-import { cn, isMacPlatform } from "~/lib/utils";
+import { cn } from "~/lib/utils";
 
 import {
   browserSurfaceElementId,
@@ -32,7 +35,9 @@ import {
   resolveHiddenBrowserViewportSize,
 } from "./browserViewportLayout";
 import { BrowserDeviceToolbar } from "./BrowserDeviceToolbar";
+import { lockedViewportAspectRatio } from "./browserDeviceToolbarState";
 import { BrowserViewportResizeHandles } from "./BrowserViewportResizeHandles";
+import { useDesktopTabHosted } from "./desktopTabHosts";
 import { acquireDesktopTab, type AcquiredDesktopTab, withDesktopTab } from "./desktopTabLifetime";
 import { resolveHostedBrowserWebviewWrapperStyle } from "./hostedBrowserWebviewStyle";
 import { usePreviewWebviewConfig } from "./previewWebviewConfigState";
@@ -59,7 +64,7 @@ declare global {
   }
 }
 
-export function HostedBrowserWebview(props: {
+interface HostedBrowserWebviewProps {
   readonly threadRef: ScopedThreadRef;
   readonly tabId: string;
   readonly runtimeTabId: string;
@@ -74,7 +79,88 @@ export function HostedBrowserWebview(props: {
     readonly colorScheme: DesktopPreviewColorScheme;
     readonly zoomFactor: number;
   };
-}) {
+}
+
+/**
+ * Holds the desktop tab for this window and decides where its page runs. Every window that shows
+ * a thread holds its tabs, but a tab has one live page: the host window mounts the webview, and
+ * the others show a placeholder that can move the page here.
+ */
+export function HostedBrowserWebview(props: HostedBrowserWebviewProps) {
+  const { threadRef, tabId, runtimeTabId, serverDriven = false } = props;
+  const clientSettingsHydrated = useClientSettingsHydrated();
+  const tabLeaseRef = useRef<AcquiredDesktopTab | null>(null);
+  const hosted = useDesktopTabHosted(runtimeTabId);
+  const placement = useBrowserSurfaceStore(
+    useShallow((state) => ({
+      cornerRadius: state.byTabId[runtimeTabId]?.cornerRadius ?? 0,
+      rect: resolveBrowserSurfacePanelRect(state.byTabId, runtimeTabId),
+      visible: state.byTabId[runtimeTabId]?.visible ?? false,
+      zIndex: state.byTabId[runtimeTabId]?.zIndex ?? 30,
+    })),
+  );
+  const active = placement.visible && placement.rect !== null;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- leases the desktop preview tab for this window and releases it on cleanup
+  useEffect(() => {
+    if (!clientSettingsHydrated) return;
+    const lease = acquireDesktopTab(
+      runtimeTabId,
+      serverDriven ? { threadId: threadRef.threadId, tabId } : undefined,
+    );
+    tabLeaseRef.current = lease;
+    return () => {
+      if (tabLeaseRef.current === lease) tabLeaseRef.current = null;
+      lease.release();
+    };
+  }, [clientSettingsHydrated, runtimeTabId, serverDriven, tabId, threadRef.threadId]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the desktop host whether this window's panel shows the tab, so the live page can follow it
+  useEffect(() => {
+    const bridge = previewBridge;
+    if (!clientSettingsHydrated || !bridge) return;
+    withDesktopTab(runtimeTabId, () => bridge.setTabVisible(runtimeTabId, active));
+    return () => withDesktopTab(runtimeTabId, () => bridge.setTabVisible(runtimeTabId, false));
+  }, [active, clientSettingsHydrated, runtimeTabId]);
+
+  if (hosted === true) return <HostedBrowserWebviewPage {...props} tabLeaseRef={tabLeaseRef} />;
+  if (hosted !== false || !active || placement.rect === null) return null;
+  return (
+    <div
+      className="fixed flex flex-col items-center justify-center gap-3 bg-muted/35 p-6 text-center"
+      style={{
+        left: placement.rect.x,
+        top: placement.rect.y,
+        width: placement.rect.width,
+        height: placement.rect.height,
+        zIndex: placement.zIndex,
+        ...(placement.cornerRadius > 0 ? { borderRadius: placement.cornerRadius } : {}),
+      }}
+      data-preview-elsewhere={runtimeTabId}
+    >
+      <AppWindowIcon className="size-6 text-muted-foreground" aria-hidden />
+      <p className="max-w-64 text-sm text-muted-foreground">
+        <T>This page is open in another T3 Code window.</T>
+      </p>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          void previewBridge?.claimTab(runtimeTabId);
+        }}
+      >
+        <T>Show here</T>
+      </Button>
+    </div>
+  );
+}
+
+/** The live page: only the window that hosts the tab mounts it. */
+function HostedBrowserWebviewPage(
+  props: HostedBrowserWebviewProps & {
+    readonly tabLeaseRef: RefObject<AcquiredDesktopTab | null>;
+  },
+) {
   const {
     threadRef,
     tabId,
@@ -86,15 +172,15 @@ export function HostedBrowserWebview(props: {
     profileId,
     serverDriven = false,
     serverRendering,
+    tabLeaseRef,
   } = props;
   const clientSettingsHydrated = useClientSettingsHydrated();
   const config = usePreviewWebviewConfig(threadRef.environmentId, profileId);
   const [initialSrc] = useState(() => initialUrl ?? "about:blank");
-  const tabLeaseRef = useRef<AcquiredDesktopTab | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const webviewRef = useRef<ElectronWebview | null>(null);
   const crashRecoveryRef = useRef<WebviewCrashRecoveryState>(INITIAL_WEBVIEW_CRASH_RECOVERY_STATE);
-  const [aspectRatioLocked, setAspectRatioLocked] = useState(false);
+  const [aspectRatio, setAspectRatio] = useState<number | null>(null);
   const presentation = useBrowserSurfaceStore(
     useShallow((state) => {
       const current = state.byTabId[runtimeTabId];
@@ -118,21 +204,6 @@ export function HostedBrowserWebview(props: {
 
   const serverColorScheme = serverRendering?.colorScheme;
   const serverZoomFactor = serverRendering?.zoomFactor;
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- leases the desktop preview tab for this webview and releases it on cleanup
-  useEffect(() => {
-    if (!clientSettingsHydrated) return;
-    crashRecoveryRef.current = INITIAL_WEBVIEW_CRASH_RECOVERY_STATE;
-    const lease = acquireDesktopTab(
-      runtimeTabId,
-      serverDriven ? { threadId: threadRef.threadId, tabId } : undefined,
-    );
-    tabLeaseRef.current = lease;
-    return () => {
-      if (tabLeaseRef.current === lease) tabLeaseRef.current = null;
-      lease.release();
-    };
-  }, [clientSettingsHydrated, runtimeTabId, serverDriven, tabId, threadRef.threadId]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- applies the server color scheme to the desktop preview tab through the desktop bridge
   useEffect(() => {
@@ -236,6 +307,7 @@ export function HostedBrowserWebview(props: {
     clientSettingsHydrated,
     config,
     runtimeTabId,
+    tabLeaseRef,
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A crash recovery remounts the webview under a new key, so the listeners attach to the new element.
     webviewGeneration,
   ]);
@@ -244,13 +316,10 @@ export function HostedBrowserWebview(props: {
   const layoutZoomFactor = useBrowserLayoutZoomFactor(zoomFactor);
   const viewportWidth = viewport._tag === "fill" ? null : viewport.width;
   const viewportHeight = viewport._tag === "fill" ? null : viewport.height;
-  const viewportAspectRatio =
-    viewportWidth === null || viewportHeight === null ? null : viewportWidth / viewportHeight;
-  const lockedAspectRatio =
-    aspectRatioLocked && viewportAspectRatio !== null ? viewportAspectRatio : null;
-  const handleAspectRatioChange = (aspectRatio: number | null) => {
-    setAspectRatioLocked(aspectRatio !== null);
-  };
+  const lockedAspectRatio = lockedViewportAspectRatio(aspectRatio, viewport);
+  if (viewport._tag !== "fill" && lockedAspectRatio !== aspectRatio) {
+    setAspectRatio(lockedAspectRatio);
+  }
   const content = presentation.content;
   const windowSize = useViewportSize();
   // A streamed viewer's size is a page size at zoom 1, as a server-rendered tab applies it.
@@ -376,8 +445,6 @@ export function HostedBrowserWebview(props: {
   const wrapperStyle = resolveHostedBrowserWebviewWrapperStyle({
     active,
     renderingActive,
-    // Electron 43 can permanently blank a macOS webview after `visibility: hidden`.
-    keepPaintableWhenInactive: isMacPlatform(navigator.platform),
     cornerRadius: presentation.cornerRadius,
     zIndex: presentation.zIndex,
     rect: lastRect,
@@ -402,7 +469,7 @@ export function HostedBrowserWebview(props: {
             setting={effectiveViewport}
             width={Math.max(1, Math.round(active && lastRect ? lastRect.width : hiddenWidth))}
             aspectRatio={lockedAspectRatio}
-            onAspectRatioChange={handleAspectRatioChange}
+            onAspectRatioChange={setAspectRatio}
             onChange={commitViewportChange}
           />
         ) : null}

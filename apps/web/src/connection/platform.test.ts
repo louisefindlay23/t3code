@@ -65,6 +65,7 @@ function makeBridge(
   return {
     getClientPlatform: () => "linux",
     getLocalEnvironmentEnabled: () => true,
+    onConnectionCatalogChange: () => () => {},
     ensureSshEnvironment: async (
       target: DesktopSshEnvironmentTarget,
       ensureOptions?: { issuePairingToken?: boolean; claimTunnel?: boolean },

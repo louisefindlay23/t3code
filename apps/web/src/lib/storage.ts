@@ -39,18 +39,55 @@ function isStateStorage(
 }
 
 export function resolveStorage(storage: Partial<StateStorage> | null | undefined): StateStorage {
-  return isStateStorage(storage) ? storage : createMemoryStorage();
+  if (!isStateStorage(storage)) return createMemoryStorage();
+  const fallback = createMemoryStorage();
+  const shadowedNames = new Set<string>();
+  return {
+    getItem: (name) => {
+      if (shadowedNames.has(name)) return fallback.getItem(name);
+      try {
+        return storage.getItem(name);
+      } catch {
+        return fallback.getItem(name);
+      }
+    },
+    setItem: (name, value) => {
+      try {
+        const result = storage.setItem(name, value);
+        shadowedNames.delete(name);
+        fallback.removeItem(name);
+        return result;
+      } catch {
+        shadowedNames.add(name);
+        fallback.setItem(name, value);
+        return undefined;
+      }
+    },
+    removeItem: (name) => {
+      fallback.removeItem(name);
+      try {
+        const result = storage.removeItem(name);
+        shadowedNames.delete(name);
+        return result;
+      } catch {
+        shadowedNames.add(name);
+        return undefined;
+      }
+    },
+  };
 }
 
+/** `serialize` returns null to skip a write; the next `setItem` tries again. */
 export function createDeferredStorage<TValue>(
   baseStorage: Partial<StateStorage> | null | undefined,
-  serialize: (value: TValue) => string,
+  serialize: (value: TValue) => string | null,
   debounceMs: number = 300,
 ): DeferredStorage<TValue> {
   const resolvedStorage = resolveStorage(baseStorage);
   const debouncedSetItem = new Debouncer(
     (name: string, value: TValue) => {
-      resolvedStorage.setItem(name, serialize(value));
+      const serialized = serialize(value);
+      if (serialized !== null) resolvedStorage.setItem(name, serialized);
     },
     { wait: debounceMs },
   );

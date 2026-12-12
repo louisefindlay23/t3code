@@ -72,6 +72,7 @@ export function waitForClone(
   environmentId: EnvironmentId,
   projectId: ProjectId,
   stopOnFailure = false,
+  earlierStart?: string,
 ) {
   return new Promise<ProjectCloneSnapshot | null>((resolve) => {
     const atom = environmentProjectClonesAtom(environmentId);
@@ -80,7 +81,9 @@ export function waitForClone(
     let unsubscribe: (() => void) | null = null;
     const check = (clones: ReadonlyArray<ProjectCloneSnapshot>) => {
       if (settled) return;
-      const clone = clones.find((candidate) => candidate.projectId === projectId);
+      const clone = clones.find(
+        (candidate) => candidate.projectId === projectId && candidate.startedAt !== earlierStart,
+      );
       if (clone) seen = true;
       const result =
         clone?.phase === "done" || (stopOnFailure && clone && clone.phase !== "running")
@@ -157,6 +160,10 @@ export async function addProjectToMachine(
   const requestedRef = { environmentId: input.target.environmentId, projectId: input.projectId };
   const requestedKey = scopedProjectKey(requestedRef);
   if (reads.length > 0) setFileCopy(requestedKey, { phase: "copying" });
+  // A reused project's earlier clone can still be listed when the start reply arrives.
+  const earlierClones = appAtomRegistry.get(
+    environmentProjectClonesAtom(input.target.environmentId),
+  );
   const started = await runAtomCommand(
     appAtomRegistry,
     sourceControlEnvironment.startProjectClone,
@@ -168,6 +175,7 @@ export async function addProjectToMachine(
         createdAt: new Date().toISOString(),
         remoteUrl: input.remoteUrl,
         destinationPath: input.destinationPath,
+        ...(input.subdirectory ? { subdirectory: input.subdirectory } : {}),
       },
     },
     { label: "Add project to machine", reportFailure: false },
@@ -178,6 +186,7 @@ export async function addProjectToMachine(
   }
   // The server clones for the existing project when one already owns the empty destination.
   const { projectId } = started.value;
+  const earlierStart = earlierClones.find((clone) => clone.projectId === projectId)?.startedAt;
   const targetRef = { environmentId: input.target.environmentId, projectId };
   const copyKey = scopedProjectKey(targetRef);
   if (projectId !== input.projectId) {
@@ -190,7 +199,12 @@ export async function addProjectToMachine(
   if (reads.length === 0 && !options) return projectId;
 
   const finish = async () => {
-    const clone = await waitForClone(input.target.environmentId, projectId, options !== undefined);
+    const clone = await waitForClone(
+      input.target.environmentId,
+      projectId,
+      options !== undefined,
+      earlierStart,
+    );
     if (clone?.phase !== "done") {
       setFileCopy(copyKey, null);
       if (options) throw new Error(clone?.error ?? m(msg("Could not start the clone.")));

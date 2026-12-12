@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Verifies signatures with node's own verifier.
+// oxlint-disable effecttsgo/node-builtin-import -- Verifies signatures with node's own verifier.
 import * as NodeCrypto from "node:crypto";
 
 import { describe, expect, it } from "vite-plus/test";

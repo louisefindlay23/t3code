@@ -27,11 +27,22 @@ import {
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { isValidDistroName } from "../wsl/wslPathParsing.ts";
 
+const CustomFrontend = Schema.Union([
+  Schema.Struct({ directory: Schema.NonEmptyString }),
+  Schema.Struct({ server: Schema.NonEmptyString, publicKey: Schema.NonEmptyString }),
+]);
+export type CustomFrontend = typeof CustomFrontend.Type;
+
 export interface DesktopSettings {
+  readonly customFrontend: CustomFrontend | null;
   readonly localEnvironmentEnabled: boolean;
   readonly linuxPasswordStore: LinuxPasswordStorePreference;
   readonly mainWindowBounds: DesktopWindowBounds | null;
   readonly mainWindowMaximized: boolean;
+  /** The name the user gave the first window; null titles it after its thread. */
+  readonly mainWindowName: string | null;
+  /** Windows beyond the first that were open at quit, in the order they opened. */
+  readonly additionalWindows: ReadonlyArray<DesktopAdditionalWindow>;
   readonly serverExposureMode: DesktopServerExposureMode;
   readonly tailscaleServeEnabled: boolean;
   readonly tailscaleServePort: number;
@@ -63,16 +74,51 @@ export const DesktopWindowBoundsSchema = Schema.Struct({
   height: Schema.Int.check(Schema.isGreaterThanOrEqualTo(MIN_MAIN_WINDOW_SIZE.height)),
 });
 export type DesktopWindowBounds = typeof DesktopWindowBoundsSchema.Type;
+
+export interface DesktopAdditionalWindow {
+  readonly bounds: DesktopWindowBounds;
+  readonly maximized: boolean;
+  /** The renderer route it showed, such as `/<environment>/<thread>`; null opens the app's start page. */
+  readonly route: string | null;
+  readonly name: string | null;
+}
+
+/** Keeps a corrupt or hand-edited settings file from opening a wall of windows. */
+const MAX_ADDITIONAL_WINDOWS = 16;
+const MAX_WINDOW_ROUTE_LENGTH = 2_048;
+const MAX_WINDOW_NAME_LENGTH = 200;
+
+/** A window name the user typed; blank clears it. */
+export function normalizeWindowName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim().slice(0, MAX_WINDOW_NAME_LENGTH);
+  return name.length > 0 ? name : null;
+}
+
+/** A same-app route: one leading slash, never a protocol-relative `//host`. */
+export function normalizeWindowRoute(value: unknown): string | null {
+  return typeof value === "string" &&
+    value.length <= MAX_WINDOW_ROUTE_LENGTH &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !/[\s\\]/.test(value)
+    ? value
+    : null;
+}
+
 export const DEFAULT_MAIN_WINDOW_SIZE = {
   width: 1100,
   height: 780,
 } as const;
 
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
+  customFrontend: null,
   localEnvironmentEnabled: true,
   linuxPasswordStore: DEFAULT_LINUX_PASSWORD_STORE,
   mainWindowBounds: null,
   mainWindowMaximized: false,
+  mainWindowName: null,
+  additionalWindows: [],
   serverExposureMode: "local-only",
   tailscaleServeEnabled: false,
   tailscaleServePort: DEFAULT_TAILSCALE_SERVE_PORT,
@@ -96,10 +142,22 @@ const optionalReadableKey = <S extends Schema.Top>(schema: S) =>
   Schema.optionalKey(schema.pipe(Schema.catchDecoding(() => Effect.succeedNone)));
 
 const DesktopSettingsDocument = Schema.Struct({
+  customFrontend: optionalReadableKey(CustomFrontend),
   localEnvironmentEnabled: optionalReadableKey(Schema.Boolean),
   linuxPasswordStore: optionalReadableKey(Schema.Unknown),
   mainWindowBounds: optionalReadableKey(Schema.NullOr(DesktopWindowBoundsDocument)),
   mainWindowMaximized: optionalReadableKey(Schema.Boolean),
+  mainWindowName: optionalReadableKey(Schema.String),
+  additionalWindows: optionalReadableKey(
+    Schema.Array(
+      Schema.Struct({
+        bounds: DesktopWindowBoundsDocument,
+        maximized: Schema.optionalKey(Schema.Boolean),
+        route: Schema.optionalKey(Schema.NullOr(Schema.String)),
+        name: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  ),
   serverExposureMode: optionalReadableKey(DesktopServerExposureModeSchema),
   tailscaleServeEnabled: optionalReadableKey(Schema.Boolean),
   tailscaleServePort: optionalReadableKey(Schema.Number),
@@ -153,12 +211,21 @@ export class DesktopAppSettings extends Context.Service<
   {
     readonly load: Effect.Effect<DesktopSettings>;
     readonly get: Effect.Effect<DesktopSettings>;
+    readonly setCustomFrontend: (
+      frontend: CustomFrontend | null,
+    ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
     readonly setLocalEnvironmentEnabled: (
       enabled: boolean,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
     readonly setMainWindowBounds: (
       bounds: DesktopWindowBounds,
       isMaximized: boolean,
+    ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
+    readonly setMainWindowName: (
+      name: string | null,
+    ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
+    readonly setAdditionalWindows: (
+      windows: ReadonlyArray<DesktopAdditionalWindow>,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
     readonly setServerExposureMode: (
       mode: DesktopServerExposureMode,
@@ -208,6 +275,24 @@ export function normalizeMainWindowBounds(value: unknown): DesktopWindowBounds |
   return Option.getOrNull(decodeDesktopWindowBounds(value));
 }
 
+function normalizeAdditionalWindows(
+  value: DesktopSettingsDocument["additionalWindows"],
+): ReadonlyArray<DesktopAdditionalWindow> {
+  return (value ?? []).slice(0, MAX_ADDITIONAL_WINDOWS).flatMap((window) => {
+    const bounds = normalizeMainWindowBounds(window.bounds);
+    return bounds === null
+      ? []
+      : [
+          {
+            bounds,
+            maximized: window.maximized === true,
+            route: normalizeWindowRoute(window.route),
+            name: normalizeWindowName(window.name),
+          },
+        ];
+  });
+}
+
 function normalizeDesktopSettingsDocument(
   parsed: DesktopSettingsDocument,
   appVersion: string,
@@ -225,10 +310,13 @@ function normalizeDesktopSettingsDocument(
     (parsed.wslBackendEnabled === undefined && parsed.wslMode === "wsl");
 
   return {
+    customFrontend: parsed.customFrontend ?? null,
     localEnvironmentEnabled: parsed.localEnvironmentEnabled !== false,
     linuxPasswordStore: normalizeLinuxPasswordStorePreference(parsed.linuxPasswordStore),
     mainWindowBounds,
     mainWindowMaximized: mainWindowBounds !== null && parsed.mainWindowMaximized === true,
+    mainWindowName: normalizeWindowName(parsed.mainWindowName),
+    additionalWindows: normalizeAdditionalWindows(parsed.additionalWindows),
     serverExposureMode:
       parsed.serverExposureMode === "network-accessible" ? "network-accessible" : "local-only",
     tailscaleServeEnabled: parsed.tailscaleServeEnabled === true,
@@ -249,6 +337,7 @@ function toDesktopSettingsDocument(
 ): DesktopSettingsDocument {
   const document: Mutable<DesktopSettingsDocument> = {};
 
+  if (settings.customFrontend) document.customFrontend = settings.customFrontend;
   if (settings.localEnvironmentEnabled !== defaults.localEnvironmentEnabled) {
     document.localEnvironmentEnabled = settings.localEnvironmentEnabled;
   }
@@ -261,6 +350,17 @@ function toDesktopSettingsDocument(
   }
   if (settings.mainWindowMaximized) {
     document.mainWindowMaximized = true;
+  }
+  if (settings.mainWindowName !== null) {
+    document.mainWindowName = settings.mainWindowName;
+  }
+  if (settings.additionalWindows.length > 0) {
+    document.additionalWindows = settings.additionalWindows.map((window) => ({
+      bounds: window.bounds,
+      ...(window.maximized ? { maximized: true } : {}),
+      ...(window.route === null ? {} : { route: window.route }),
+      ...(window.name === null ? {} : { name: window.name }),
+    }));
   }
   if (settings.serverExposureMode !== defaults.serverExposureMode) {
     document.serverExposureMode = settings.serverExposureMode;
@@ -316,6 +416,36 @@ function setMainWindowBounds(
         mainWindowBounds: bounds,
         mainWindowMaximized: isMaximized,
       };
+}
+
+function setMainWindowName(settings: DesktopSettings, name: string | null): DesktopSettings {
+  const mainWindowName = normalizeWindowName(name);
+  return settings.mainWindowName === mainWindowName ? settings : { ...settings, mainWindowName };
+}
+
+function setAdditionalWindows(
+  settings: DesktopSettings,
+  windows: ReadonlyArray<DesktopAdditionalWindow>,
+): DesktopSettings {
+  const next = windows.slice(0, MAX_ADDITIONAL_WINDOWS).map((window) => ({
+    bounds: window.bounds,
+    maximized: window.maximized,
+    route: normalizeWindowRoute(window.route),
+    name: normalizeWindowName(window.name),
+  }));
+  const unchanged =
+    next.length === settings.additionalWindows.length &&
+    next.every((window, index) => {
+      const current = settings.additionalWindows[index];
+      return (
+        current !== undefined &&
+        desktopWindowBoundsEquivalence(current.bounds, window.bounds) &&
+        current.maximized === window.maximized &&
+        current.route === window.route &&
+        current.name === window.name
+      );
+    });
+  return unchanged ? settings : { ...settings, additionalWindows: next };
 }
 
 function setTailscaleServe(
@@ -562,6 +692,14 @@ export const make = Effect.gen(function* () {
         return yield* persist((settings) => setMainWindowBounds(settings, bounds, isMaximized));
       },
     ),
+    setMainWindowName: Effect.fn("desktop.settings.setMainWindowName")(function* (name) {
+      return yield* persist((settings) => setMainWindowName(settings, name));
+    }),
+    setAdditionalWindows: Effect.fn("desktop.settings.setAdditionalWindows")(function* (windows) {
+      yield* Effect.annotateCurrentSpan({ count: windows.length });
+
+      return yield* persist((settings) => setAdditionalWindows(settings, windows));
+    }),
     setServerExposureMode: Effect.fn("desktop.settings.setServerExposureMode")(function* (mode) {
       yield* Effect.annotateCurrentSpan({ mode });
 
@@ -592,6 +730,9 @@ export const make = Effect.gen(function* () {
 
       return yield* persist((settings) => setWslOnly(settings, enabled));
     }),
+    setCustomFrontend: Effect.fn("desktop.settings.setCustomFrontend")((customFrontend) =>
+      persist((settings) => ({ ...settings, customFrontend })),
+    ),
     setLocalEnvironmentEnabled: Effect.fn("desktop.settings.setLocalEnvironmentEnabled")(
       function* (enabled) {
         yield* Effect.annotateCurrentSpan({ enabled });
@@ -635,6 +776,14 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
             return update((settings) => setMainWindowBounds(settings, bounds, isMaximized));
           },
         ),
+        setMainWindowName: Effect.fn("DesktopAppSettings.setMainWindowName")(function (name) {
+          return update((settings) => setMainWindowName(settings, name));
+        }),
+        setAdditionalWindows: Effect.fn("DesktopAppSettings.setAdditionalWindows")(
+          function (windows) {
+            return update((settings) => setAdditionalWindows(settings, windows));
+          },
+        ),
         setServerExposureMode: Effect.fn("DesktopAppSettings.setServerExposureMode")(
           function (mode) {
             return update((settings) => setServerExposureMode(settings, mode));
@@ -657,6 +806,9 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
         setWslOnly: Effect.fn("DesktopAppSettings.setWslOnly")(function (enabled) {
           return update((settings) => setWslOnly(settings, enabled));
         }),
+        setCustomFrontend: Effect.fn("DesktopAppSettings.setCustomFrontend")((customFrontend) =>
+          update((settings) => ({ ...settings, customFrontend })),
+        ),
         setLocalEnvironmentEnabled: Effect.fn("DesktopAppSettings.setLocalEnvironmentEnabled")(
           function (enabled) {
             return update((settings) => setLocalEnvironmentEnabled(settings, enabled));
