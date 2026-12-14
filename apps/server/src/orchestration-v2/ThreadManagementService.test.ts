@@ -21,7 +21,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -63,8 +62,8 @@ const layerProjectService = Layer.succeed(ProjectService.ProjectService, {
   finishClone: () => Effect.die("unused"),
   delete: () => Effect.die("unused"),
   listPage: () => Effect.die("unused"),
-  getById: () => Effect.succeed(Option.none()),
-  getByWorkspaceRoot: () => Effect.succeed(Option.none()),
+  getById: () => Effect.succeedNone,
+  getByWorkspaceRoot: () => Effect.succeedNone,
   listAgents: () => Effect.succeed([]),
   workspaceScanDirectory: () => Effect.die("unused"),
   snapshot: Effect.die("unused"),
