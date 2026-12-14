@@ -135,7 +135,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   const onProviderModelSelect = (
     instanceId: ProviderInstanceId,
     model: string,
-    options?: { focusComposer?: boolean },
+    options?: { focusComposer?: boolean; modelOptions?: ModelSelection["options"] },
   ) => {
     if (!activeThread) return;
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
@@ -207,7 +207,8 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     const threadSelection = activeThread.modelSelection;
     // This pick replaces the stored options, so the thread's own model carries them over.
     const pickOptions =
-      rememberedOptions !== undefined && rememberedOptions.length > 0
+      options?.modelOptions ??
+      (rememberedOptions !== undefined && rememberedOptions.length > 0
         ? rememberedOptions
         : threadSelection.instanceId === instanceId &&
             entry !== undefined &&
@@ -217,7 +218,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
               { instanceId, model: resolvedModel },
             )
           ? threadSelection.options
-          : undefined;
+          : undefined);
     const nextModelSelection = normalizeSelectionOptions(
       createModelSelection(instanceId, resolvedModel, pickOptions),
       entry?.driver,

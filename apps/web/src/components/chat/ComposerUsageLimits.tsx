@@ -89,6 +89,7 @@ export function modelFallbackBannerItem(
     resetsAt,
     timestampFormat,
     onUseDefault,
+    onUseFallback,
     onDismiss,
   }: {
     readonly fallbackModelName: string;
@@ -97,6 +98,8 @@ export function modelFallbackBannerItem(
     readonly resetsAt: string | null;
     readonly timestampFormat: TimestampFormat;
     readonly onUseDefault: () => void;
+    /** Set on a started thread, which is offered the fallback instead of starting on it. */
+    readonly onUseFallback?: (() => void) | undefined;
     readonly onDismiss: () => void;
   },
   resolve: MessageResolver = m,
@@ -105,7 +108,9 @@ export function modelFallbackBannerItem(
     id: "fallback-model",
     variant: "info",
     icon: <GaugeIcon />,
-    title: resolve(msg`Using ${{ model: fallbackModelName }}`),
+    title: onUseFallback
+      ? resolve(msg`${{ model: fallbackModelName }} is available as a fallback`)
+      : resolve(msg`Using ${{ model: fallbackModelName }}`),
     description: resetsAt
       ? resolve(
           msg`${{ provider: defaultProviderName }} is out of usage · resets ${{
@@ -120,8 +125,8 @@ export function modelFallbackBannerItem(
         )
       : resolve(msg`${{ provider: defaultProviderName }} is out of usage`),
     actions: (
-      <Button size="xs" variant="ghost" onClick={onUseDefault}>
-        {resolve(msg`Use ${{ model: defaultModelName }}`)}
+      <Button size="xs" variant="ghost" onClick={onUseFallback ?? onUseDefault}>
+        {resolve(msg`Use ${{ model: onUseFallback ? fallbackModelName : defaultModelName }}`)}
       </Button>
     ),
     dismissLabel: resolve(msg("Dismiss fallback model notice")),

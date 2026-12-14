@@ -421,6 +421,7 @@ import {
 } from "./chat/draftHeroTransition";
 import {
   buildLocalDraftThread,
+  getStartedThreadModelChangeBlockReason,
   deriveCommittedServerUserMessageIds,
   deriveTimelineWorking,
   dismissBranchMismatchForSession,
@@ -3088,23 +3089,56 @@ export default function ChatView(props: ChatViewProps) {
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
   const composerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
-    const fallbackSelection = draftFallback?.selection;
-    const defaultSelection =
-      draftDefaultModelSelection ??
-      resolveProjectDefaultProviderModelSelection(
-        providerStatuses,
-        settings,
-        draftThread?.projectId ?? null,
-      );
-    const fallback =
+    // A started thread is offered the fallback for the model its next turn would use.
+    const threadFallback =
+      isServerThread && pendingHandoffSelection
+        ? resolveNewThreadModelSelection({
+            defaultSelection: pendingHandoffSelection,
+            fallbackSelection: settings.fallbackModelSelection,
+            providers: providerStatuses,
+            settings,
+            projectId: activeProject?.id ?? null,
+            now: Date.parse(`${nowMinute}:00Z`),
+          })
+        : null;
+    const threadFallbackUsable =
+      threadFallback?.fallback &&
+      threadFallback.selection &&
+      activeThread &&
+      getStartedThreadModelChangeBlockReason({
+        hasStartedSession: activeRuntime !== null,
+        supportsProviderSwitchingViaHandoff,
+        currentModelSelection: activeThread.modelSelection,
+        currentProviderInstanceId: activeRuntime?.providerInstanceId ?? null,
+        nextModelSelection: threadFallback.selection,
+      }) === null &&
+      (supportsProviderSwitchingViaHandoff ||
+        lockedProvider === null ||
+        providerStatuses.find(
+          (provider) => provider.instanceId === threadFallback.selection?.instanceId,
+        )?.driver === lockedProvider);
+    const fallbackSelection = isServerThread ? threadFallback?.selection : draftFallback?.selection;
+    const defaultSelection = isServerThread
+      ? pendingHandoffSelection
+      : (draftDefaultModelSelection ??
+        resolveProjectDefaultProviderModelSelection(
+          providerStatuses,
+          settings,
+          draftThread?.projectId ?? null,
+        ));
+    const draftFallbackApplies =
       !isServerThread &&
       multipleModelSelections === null &&
       !composerModelSelectionExplicit &&
-      draftFallback?.fallback &&
       (!composerSelectedModelSelection ||
         (composerSelectedModelSelection.instanceId === fallbackSelection?.instanceId &&
-          composerSelectedModelSelection.model === fallbackSelection?.model))
-        ? draftFallback.fallback
+          composerSelectedModelSelection.model === fallbackSelection?.model));
+    const fallback = isServerThread
+      ? threadFallbackUsable
+        ? threadFallback.fallback
+        : null
+      : draftFallbackApplies
+        ? (draftFallback?.fallback ?? null)
         : null;
     const fallbackWindow = fallback
       ? `${fallback.provider.instanceId}:${fallback.resetsAt ?? ""}`
@@ -3130,6 +3164,14 @@ export default function ChatView(props: ChatViewProps) {
                 timestampFormat,
                 onUseDefault: () =>
                   onProviderModelSelectStable(defaultSelection.instanceId, defaultSelection.model),
+                onUseFallback: isServerThread
+                  ? () =>
+                      onProviderModelSelectStable(
+                        fallbackSelection.instanceId,
+                        fallbackSelection.model,
+                        { modelOptions: fallbackSelection.options },
+                      )
+                  : undefined,
                 onDismiss: () => setDismissedFallbackWindow(fallbackWindow),
               },
               messages,
