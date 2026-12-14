@@ -3,6 +3,7 @@ import { ChatGptUsageSummary } from "./ChatGptUsageSummary";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { EnvironmentId, USAGE_CONTRACT_VERSION, type UsageProviderKind } from "@t3tools/contracts";
 import { type RouteProp, useIsFocused, useRoute } from "@react-navigation/native";
+import { toggleUsageProvider } from "@t3tools/client-runtime/state/usage";
 import {
   updatingProvidersLabel,
   usageEnvironmentProgress,
@@ -11,6 +12,7 @@ import {
 import {
   isCompatibleUsageContractVersion,
   isModelCostUnknown,
+  splitOutputTokens,
   type DailyTotals,
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
@@ -170,11 +172,17 @@ function UsageScreen(props: {
     (): ReadonlySet<UsageProviderKind> => new Set(hiddenList),
     [hiddenList],
   );
+  const setHiddenProviders = (
+    update: (hidden: ReadonlySet<UsageProviderKind>) => ReadonlySet<UsageProviderKind>,
+  ) => {
+    const next = update(hiddenProviders);
+    void savePreferences({ usageHiddenProviders: PROVIDER_ORDER.filter((kind) => next.has(kind)) });
+  };
   const { merged, environments, selectedEnvironments, isPending, refresh } = useUsage(
     window,
     selectedEnvironmentIds,
-    !headerOnly,
     hiddenProviders,
+    !headerOnly,
   );
   const isFocused = useIsFocused();
   const limits = useRefreshLimits(
@@ -259,10 +267,20 @@ function UsageScreen(props: {
   };
 
   const showEnvironmentFilter = environments.length > 0 || selectedEnvironmentIds !== null;
-  const environmentMenu = {
-    title: gt`Filter usage environments`,
+  const providerGroup = {
+    id: "providers",
+    title: gt`Providers`,
+    items: [null, ...PROVIDER_ORDER].map((provider) => ({
+      id: `provider:${provider ?? "all"}`,
+      title: provider === null ? gt`All providers` : PROVIDER_LABEL[provider],
+      selected: provider === null ? hiddenProviders.size === 0 : !hiddenProviders.has(provider),
+      onPress: () => setHiddenProviders((hidden) => toggleUsageProvider(hidden, provider)),
+    })),
+  };
+  const filterMenu = {
+    title: showingLimits ? gt`Filter usage environments` : gt`Filters`,
     icon:
-      selectedEnvironmentIds === null
+      selectedEnvironmentIds === null && (showingLimits || hiddenProviders.size === 0)
         ? ("line.3.horizontal.decrease" as const)
         : ("line.3.horizontal.decrease.circle.fill" as const),
     items: [
@@ -283,40 +301,14 @@ function UsageScreen(props: {
             toggleUsageEnvironment(selected, environments, environment.environmentId),
           ),
       })),
-    ],
-  };
-
-  const toggleProvider = (provider: UsageProviderKind) =>
-    void savePreferences({
-      transform: (current) => {
-        const hidden = new Set(current.usageHiddenProviders);
-        if (!hidden.delete(provider)) hidden.add(provider);
-        return { usageHiddenProviders: PROVIDER_ORDER.filter((kind) => hidden.has(kind)) };
-      },
-    });
-  const providerMenu = {
-    title: gt`Filter usage providers`,
-    icon: "slider.horizontal.3" as const,
-    items: [
-      {
-        id: "all",
-        title: gt`All providers`,
-        selected: hiddenProviders.size === 0,
-        onPress: () => void savePreferences({ usageHiddenProviders: [] }),
-      },
-      ...PROVIDER_ORDER.map((provider) => ({
-        id: provider,
-        title: PROVIDER_LABEL[provider],
-        selected: !hiddenProviders.has(provider),
-        onPress: () => toggleProvider(provider),
-      })),
+      ...(showingLimits ? [] : [providerGroup]),
     ],
   };
 
   return (
     <SettingsScreen
       title={gt({ context: "screen title" })`Usage`}
-      menus={showEnvironmentFilter ? [environmentMenu, providerMenu] : [providerMenu]}
+      menus={showEnvironmentFilter || !showingLimits ? [filterMenu] : undefined}
       trailing={props.headerTrailing}
       workspaceRoot={props.workspace}
     >
@@ -426,6 +418,13 @@ function UsageScreen(props: {
                         </Text>
                       ))}
                     </View>
+                  ) : hiddenProviders.size > 0 &&
+                    merged.providers.length === 0 &&
+                    sourceMessages.length === 0 &&
+                    progress.label === null ? (
+                    <Text className="py-16 text-center text-base text-foreground-muted">
+                      <T>No activity matches these filters.</T>
+                    </Text>
                   ) : (
                     <>
                       {sourceMessages.map((message) => (
@@ -757,6 +756,7 @@ function TotalsSection(props: {
   const periodAverage = activePeriods === 0 ? 0 : merged.totalTokens / activePeriods;
   const observedInput = merged.uncachedInputTokens + merged.cachedInputTokens;
   const cachedShare = observedInput === 0 ? 0 : merged.cachedInputTokens / observedInput;
+  const { thinking } = splitOutputTokens(merged);
 
   return (
     <SettingsSection title={gt`Totals`}>
@@ -810,7 +810,9 @@ function TotalsSection(props: {
           columns={props.columns}
           label={gt({ context: "output tokens" })`Output`}
           value={formatTokens(merged.outputTokens, locale)}
-          detail={gt`incl. ${{ tokens: formatTokens(merged.reasoningTokens, locale) }} reasoning`}
+          detail={
+            thinking > 0 ? gt`incl. ${{ tokens: formatTokens(thinking, locale) }} reasoning` : null
+          }
         />
         <MetricCell
           columns={props.columns}
@@ -832,6 +834,7 @@ function BreakdownSection(props: {
 }) {
   const tokens = props.metric === "tokens";
   const { categoryCost, speedCost } = props.merged;
+  const { thinking, otherOutput } = splitOutputTokens(props.merged);
   const colors = useUsageMixColors();
   const gt = useGT();
   const locale = useFormattingLocale();
@@ -852,8 +855,13 @@ function BreakdownSection(props: {
       color: colors.cacheWrite,
     },
     {
-      label: gt({ context: "output tokens" })`Output`,
-      value: tokens ? props.merged.outputTokens : categoryCost.output,
+      label: gt`Thinking`,
+      value: tokens ? thinking : 0,
+      color: colors.other,
+    },
+    {
+      label: tokens && thinking > 0 ? gt`Other output` : gt({ context: "output tokens" })`Output`,
+      value: tokens ? otherOutput : categoryCost.output,
       color: colors.output,
     },
     // Reported cost with no rates to split it, or from older servers. Below a
@@ -965,14 +973,16 @@ function ShareBar(props: {
 function MetricCell(props: {
   readonly label: string;
   readonly value: string;
-  readonly detail: string;
+  readonly detail: string | null;
   readonly columns: number;
 }) {
   return (
     <View accessible className="gap-0.5 px-2" style={{ width: `${100 / props.columns}%` }}>
       <Text className="text-sm text-foreground-muted">{props.label}</Text>
       <Text className="text-xl font-t3-medium tabular-nums text-foreground">{props.value}</Text>
-      <Text className="text-xs text-foreground-tertiary">{props.detail}</Text>
+      {props.detail ? (
+        <Text className="text-xs text-foreground-tertiary">{props.detail}</Text>
+      ) : null}
     </View>
   );
 }
