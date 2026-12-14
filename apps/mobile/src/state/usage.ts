@@ -3,12 +3,16 @@ import {
   AuthDiagnosticsReadScope,
   USAGE_CONTRACT_VERSION,
   type EnvironmentId,
-  type UsageProviderKind,
   type UsageAccessRequest,
+  type UsageProviderKind,
   type UsageSummary,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
-import { refreshUsage, usageSummaryInput } from "@t3tools/client-runtime/state/usage";
+import {
+  refreshUsage,
+  usageSummaryInput,
+  withoutUsageProviders,
+} from "@t3tools/client-runtime/state/usage";
 import {
   resolveUsageAccess,
   unansweredUsageAccessRequests,
@@ -18,7 +22,6 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { mFallback, msg, useMessages } from "gt-react-native";
 import { use, useCallback, useMemo } from "react";
 
-import { withoutHiddenProviders } from "../lib/usageProviderFilter";
 import { useAtomValueWhileVisible } from "../features/home/home-route-visibility";
 import { NativeWorkspaceTabActivityContext } from "../native/v5-workspace-context";
 import { appAtomRegistry } from "./atom-registry";
@@ -37,8 +40,6 @@ export interface EnvironmentUsageStatus {
   readonly error: string | null;
   readonly summary: UsageSummary | null;
 }
-
-const NO_HIDDEN_PROVIDERS: ReadonlySet<UsageProviderKind> = new Set();
 
 const usageByWindowAtom = Atom.family((windowKey: string) =>
   Atom.make((get): readonly EnvironmentUsageStatus[] => {
@@ -127,10 +128,10 @@ export interface UsageView {
 
 export function useUsage(
   input: UsageSummaryInput,
-  selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null = null,
+  selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null,
+  hiddenProviders: ReadonlySet<UsageProviderKind>,
   /** Off, it lists the environments without loading their usage. */
   load = true,
-  hiddenProviders: ReadonlySet<UsageProviderKind> = NO_HIDDEN_PROVIDERS,
 ): UsageView {
   const windowKey = useMemo(
     () =>
@@ -169,7 +170,7 @@ export function useUsage(
   );
   const selectedEnvironments = useMemo(
     () =>
-      withoutHiddenProviders(
+      withoutUsageProviders(
         selectedEnvironmentIds === null
           ? environments
           : environments.filter(({ environmentId }) => selectedEnvironmentIds.has(environmentId)),
