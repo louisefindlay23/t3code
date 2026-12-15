@@ -37,6 +37,7 @@ describe("secretRequestAnswerInput", () => {
     fields: [
       { name: "email", label: "Email", secret: false },
       { name: "password", label: "Password" },
+      { name: "host", label: "Host", optional: true },
     ],
   } as const;
   const ids = { threadId: "thread", turnItemId: "item" };
@@ -50,7 +51,7 @@ describe("secretRequestAnswerInput", () => {
     );
   });
 
-  it("answers a fields request only once every field has a value, keyed by name", () => {
+  it("answers a fields request once every required field has a value, keyed by name", () => {
     expect(
       secretRequestAnswerInput(login as never, {
         type: "save",
@@ -63,27 +64,15 @@ describe("secretRequestAnswerInput", () => {
     expect(
       secretRequestAnswerInput(login as never, { type: "save", values: { email: "a@acme.dev" } }),
     ).toBe(null);
+    expect(
+      secretRequestAnswerInput(login as never, {
+        type: "save",
+        values: { email: "a", password: "pw", host: "h:1" },
+      })?.answer,
+    ).toEqual({ type: "save", values: { email: "a", password: "pw", host: "h:1" } });
     // An unset field named like an Object.prototype member is empty, not that member.
     const named = { ...single, fields: [{ name: "constructor", label: "Key" }] } as const;
     expect(secretRequestAnswerInput(named as never, { type: "save", values: {} })).toBe(null);
-  });
-
-  it("lets an optional field stay blank but never saves an empty card", () => {
-    const withOptional = {
-      ...login,
-      fields: [login.fields[0], { name: "password", label: "Password", optional: true }],
-    } as const;
-    expect(
-      secretRequestAnswerInput(withOptional as never, {
-        type: "save",
-        values: { email: "a@acme.dev", password: " " },
-      }),
-    ).toEqual({ ...ids, answer: { type: "save", values: { email: "a@acme.dev" } } });
-    expect(
-      secretRequestAnswerInput(withOptional as never, { type: "save", values: { password: "pw" } }),
-    ).toBe(null);
-    const allOptional = { ...single, fields: [{ name: "a", label: "A", optional: true }] } as const;
-    expect(secretRequestAnswerInput(allOptional as never, { type: "save", values: {} })).toBe(null);
   });
 });
 

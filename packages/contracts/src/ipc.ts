@@ -1185,6 +1185,7 @@ export interface DesktopBridge {
     } | null,
   ) => Promise<void>;
   onNotificationBadgeClear: (listener: () => void) => () => void;
+  onSystemResume: (listener: () => void) => () => void;
   onTrackpadScrollBegin: (listener: () => void) => () => void;
   onTrackpadScrollEnd: (listener: () => void) => () => void;
   /**
