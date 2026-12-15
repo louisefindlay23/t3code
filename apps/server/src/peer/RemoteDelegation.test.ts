@@ -1,3 +1,4 @@
+import { layerProjectServiceUnused } from "../../testkit/ProjectServiceUnused.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -644,7 +645,7 @@ const boxToolkitLayer = (thread: BoxThread) => {
       Layer.provideMerge(EventSink.layer.pipe(Layer.provide(layerStores))),
       Layer.provideMerge(layerStores),
       Layer.provideMerge(layerBoxSecrets),
-      Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+      Layer.provide(layerProjectServiceUnused),
       Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     );
   })();
@@ -904,7 +905,7 @@ const makeLaptop = (
     const layerThreads = ThreadManagement.layer.pipe(
       Layer.provideMerge(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
       Layer.provideMerge(Layer.merge(layerOrchestrator, ServerSettings.layerTest())),
-      Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+      Layer.provide(layerProjectServiceUnused),
     );
     const laptopProject: Project = {
       id: ProjectId.make("project:laptop"),

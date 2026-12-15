@@ -1,3 +1,4 @@
+import { layerProjectServiceUnused } from "../../testkit/ProjectServiceUnused.ts";
 import {
   AuthSessionId,
   type AuthEnvironmentScope,
@@ -54,7 +55,6 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as ProjectService from "../project/ProjectService.ts";
 
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import {
@@ -168,7 +168,7 @@ const serveOrchestrationHttp = (
           Layer.provide(
             Layer.mergeAll(runtime, CommandReceiptStore.layer, ServerSettings.layerTest({})),
           ),
-          Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+          Layer.provide(layerProjectServiceUnused),
         ),
         OrchestrationEventStore.layer,
         ProjectStore.layer,

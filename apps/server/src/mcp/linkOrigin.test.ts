@@ -1,3 +1,4 @@
+import { layerProjectServiceUnused } from "../../testkit/ProjectServiceUnused.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -29,7 +30,6 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
-import * as ProjectService from "../project/ProjectService.ts";
 import { McpSchema, McpServer } from "effect/ai";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
@@ -105,7 +105,7 @@ const makeTestLayer = () => {
     Layer.provideMerge(Layer.merge(layerOrchestrator, layerSettings)),
     Layer.provideMerge(EventSink.layer.pipe(Layer.provide(layerStores))),
     Layer.provideMerge(layerStores),
-    Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+    Layer.provide(layerProjectServiceUnused),
   );
   const layerPeers = PeerMcpClient.layer.pipe(
     Layer.provideMerge(PeerLinks.layer),

@@ -1,3 +1,4 @@
+import { layerProjectServiceUnused } from "../../../testkit/ProjectServiceUnused.ts";
 import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -54,7 +55,6 @@ import {
 import * as McpToolkitSupport from "../../../testkit/McpToolkitSupport.ts";
 import * as ProviderReplayHarness from "../../../testkit/ProviderReplayHarness.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
-import * as ProjectService from "../../project/ProjectService.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
@@ -235,7 +235,7 @@ const serveBox = (
     ).pipe(
       Layer.provide(NodeCrypto.layer),
       // The fork's thread management reads projects; the box's moves never touch them.
-      Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+      Layer.provide(layerProjectServiceUnused),
       // Not merged out: uploads are signed, stored and read with the served peer's own.
       Layer.provide(
         ServerSecretStore.layer.pipe(
@@ -307,7 +307,7 @@ const makeLaptop = (
   Effect.gen(function* () {
     const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
     const core = yield* layerOrchestration("laptop", laptopRepo, captured, holdTurn).pipe(
-      Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+      Layer.provide(layerProjectServiceUnused),
       Layer.provideMerge(
         ServerSecretStore.layer.pipe(
           Layer.provideMerge(
