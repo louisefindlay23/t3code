@@ -195,7 +195,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       });
       const result = get(queryAtom);
       const isPending = result.waiting || result._tag === "Initial";
-      const error = result._tag === "Failure" ? formatEnvironmentQueryError(result.cause) : null;
+      const error = result._tag === "Failure" ? formatEnvironmentQueryError(result.cause, m) : null;
       const agents = Option.getOrNull(AsyncResult.value(result));
       return {
         candidate,

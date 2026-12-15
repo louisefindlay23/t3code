@@ -5,10 +5,9 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
-import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { openThreadHandoffDialog } from "../state/threadHandoff";
 import { projectEnvironment } from "../state/projects";
@@ -38,6 +37,7 @@ export async function moveThreadToAddedProject(
     { reportFailure: false },
   );
   if (result._tag !== "Success" && !isAtomCommandInterrupted(result)) {
+    const m = await getMessages();
     toastManager.add(
       stackedThreadToast({
         type: "error",
