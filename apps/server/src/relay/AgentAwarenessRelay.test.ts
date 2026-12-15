@@ -326,51 +326,50 @@ describe("AgentAwarenessRelay", () => {
         assert.equal(publications[1]?.state?.updatedAt, "2026-09-04T12:01:00.000Z");
       }),
   );
-      listAgents: () => Effect.succeed([]),
+  listAgents: (() => Effect.succeed([]),
+    it.effect("publishes the parent as needing approval while its subagent waits", () =>
+      Effect.gen(function* () {
+        const shells = yield* Ref.make(
+          new Map<ThreadId, OrchestrationV2ThreadShell>([
+            [THREAD_ID, shell({ status: "running" })],
+            [CHILD_THREAD_ID, waitingChild({ pendingRuntimeRequest: null })],
+          ]),
+        );
+        const setShell = (next: OrchestrationV2ThreadShell) =>
+          Ref.update(shells, (current) => new Map(current).set(next.id, next));
+        const { relay, publications } = yield* makeTestRelay({
+          readShell: (threadId) =>
+            Ref.get(shells).pipe(Effect.map((current) => current.get(threadId) ?? null)),
+        });
+        yield* relay.publishThread(THREAD_ID);
+        yield* setShell(shell({ status: "completed" }));
+        yield* setShell(waitingChild());
+        yield* relay.publishThread(CHILD_THREAD_ID);
+        assert.equal(publications.length, 2);
+        assert.isTrue(publications[1]?.url.includes(`/threads/${THREAD_ID}/`) ?? false);
+        assert.equal(publications[1]?.state?.phase, "waiting_for_approval");
 
-  it.effect("publishes the parent as needing approval while its subagent waits", () =>
-    Effect.gen(function* () {
-      const shells = yield* Ref.make(
-        new Map<ThreadId, OrchestrationV2ThreadShell>([
-          [THREAD_ID, shell({ status: "running" })],
-          [CHILD_THREAD_ID, waitingChild({ pendingRuntimeRequest: null })],
-        ]),
-      );
-      const setShell = (next: OrchestrationV2ThreadShell) =>
-        Ref.update(shells, (current) => new Map(current).set(next.id, next));
-      const { relay, publications } = yield* makeTestRelay({
-        readShell: (threadId) =>
-          Ref.get(shells).pipe(Effect.map((current) => current.get(threadId) ?? null)),
-      });
-      yield* relay.publishThread(THREAD_ID);
-      yield* setShell(shell({ status: "completed" }));
-      yield* setShell(waitingChild());
-      yield* relay.publishThread(CHILD_THREAD_ID);
-      assert.equal(publications.length, 2);
-      assert.isTrue(publications[1]?.url.includes(`/threads/${THREAD_ID}/`) ?? false);
-      assert.equal(publications[1]?.state?.phase, "waiting_for_approval");
+        // A rename keeps the same request's alert time, so the phone doesn't re-alert.
+        yield* setShell(
+          shell({
+            status: "completed",
+            title: "Renamed thread",
+            updatedAt: DateTime.makeUnsafe("2026-09-04T12:01:00.000Z"),
+          }),
+        );
+        yield* relay.publishThread(THREAD_ID);
+        assert.equal(publications.length, 3);
+        assert.equal(publications[2]?.state?.threadTitle, "Renamed thread");
+        assert.equal(publications[2]?.state?.updatedAt, publications[1]?.state?.updatedAt);
 
-      // A rename keeps the same request's alert time, so the phone doesn't re-alert.
-      yield* setShell(
-        shell({
-          status: "completed",
-          title: "Renamed thread",
-          updatedAt: DateTime.makeUnsafe("2026-09-04T12:01:00.000Z"),
-        }),
-      );
-      yield* relay.publishThread(THREAD_ID);
-      assert.equal(publications.length, 3);
-      assert.equal(publications[2]?.state?.threadTitle, "Renamed thread");
-      assert.equal(publications[2]?.state?.updatedAt, publications[1]?.state?.updatedAt);
-
-      yield* setShell(waitingChild({ pendingRuntimeRequest: null }));
-      yield* relay.publishThread(CHILD_THREAD_ID);
-      yield* TestClock.adjust("5 seconds");
-      yield* relay.drain;
-      assert.equal(publications.length, 4);
-      assert.equal(publications[3]?.state?.phase, "completed");
-    }),
-  );
+        yield* setShell(waitingChild({ pendingRuntimeRequest: null }));
+        yield* relay.publishThread(CHILD_THREAD_ID);
+        yield* TestClock.adjust("5 seconds");
+        yield* relay.drain;
+        assert.equal(publications.length, 4);
+        assert.equal(publications[3]?.state?.phase, "completed");
+      }),
+    ));
 
   it.effect("alerts once while a finished subagent waits on the user to act", () =>
     Effect.gen(function* () {
