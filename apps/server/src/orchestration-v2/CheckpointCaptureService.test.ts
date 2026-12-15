@@ -1,3 +1,4 @@
+import { layerProjectServiceUnused } from "../../testkit/ProjectServiceUnused.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -21,7 +22,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as ProjectService from "../project/ProjectService.ts";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -83,7 +83,7 @@ const layerProjectionStoreTest = (() => {
     IdAllocator.layer,
     ThreadCommandExecutor.layer,
     ThreadManagement.layer.pipe(
-      Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+      Layer.provide(layerProjectServiceUnused),
       Layer.provide(
         Layer.mergeAll(runtimeLayer, CommandReceiptStore.layer, ServerSettings.layerTest({})),
       ),

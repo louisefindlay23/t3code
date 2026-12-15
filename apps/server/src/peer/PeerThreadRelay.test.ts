@@ -1,3 +1,4 @@
+import { layerProjectServiceUnused } from "../../testkit/ProjectServiceUnused.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -22,7 +23,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as ProjectService from "../project/ProjectService.ts";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -114,7 +114,7 @@ const serveBox = <E = never, R = never>(options?: {
       },
     ).pipe(Layer.provide(layerPlatform));
     const coreContext = yield* ThreadManagement.layer.pipe(
-      Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+      Layer.provide(layerProjectServiceUnused),
       Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
       Layer.provideMerge(Layer.merge(layerOrchestrator, ServerSettings.layerTest())),
       Layer.provideMerge(EventSink.layer.pipe(Layer.provide(layerStores))),

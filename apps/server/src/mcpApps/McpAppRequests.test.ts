@@ -1,3 +1,4 @@
+import { layerProjectServiceUnused } from "../../testkit/ProjectServiceUnused.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   EventId,
@@ -18,7 +19,6 @@ import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as ProjectService from "../project/ProjectService.ts";
 import * as Stream from "effect/Stream";
 
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
@@ -174,7 +174,7 @@ const makeLayer = (options?: { readonly mcpApps?: ProviderAdapter.ProviderAdapte
     { databaseLayer: layerDb, runEffectWorker: false },
   );
   const layerThreads = ThreadManagementService.layer.pipe(
-    Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+    Layer.provide(layerProjectServiceUnused),
     Layer.provideMerge(layerCore),
     Layer.provide(
       LegacyV1ThreadImporter.layer.pipe(Layer.provide(layerCore), Layer.provide(layerDb)),

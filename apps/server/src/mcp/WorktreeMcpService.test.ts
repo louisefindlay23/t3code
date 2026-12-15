@@ -1,3 +1,4 @@
+import { layerProjectServiceUnused } from "../../testkit/ProjectServiceUnused.ts";
 import { describe, expect, it, vi } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -21,7 +22,6 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
-import * as ProjectService from "../project/ProjectService.ts";
 import * as Schema from "effect/Schema";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
@@ -206,7 +206,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     { databaseLayer: layerDatabase, runEffectWorker: false },
   );
   const layerBaseThreads = ThreadManagementService.layer.pipe(
-    Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+    Layer.provide(layerProjectServiceUnused),
     Layer.provideMerge(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
     Layer.provideMerge(Layer.merge(layerOrchestrator, layerSettings)),
     Layer.provideMerge(EventSink.layer.pipe(Layer.provide(layerStores))),

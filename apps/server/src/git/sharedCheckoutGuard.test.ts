@@ -1,3 +1,4 @@
+import { layerProjectServiceUnused } from "../../testkit/ProjectServiceUnused.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -15,7 +16,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as ProjectService from "../project/ProjectService.ts";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
@@ -209,7 +209,7 @@ describe("assertCheckoutIdle", () => {
       { databaseLayer, runEffectWorker: false },
     );
     const layerThreadManagement = ThreadManagementService.layer.pipe(
-      Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+      Layer.provide(layerProjectServiceUnused),
       Layer.provideMerge(layerOrchestrator),
       Layer.provideMerge(CommandReceiptStore.layer),
       Layer.provideMerge(databaseLayer),
