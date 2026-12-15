@@ -247,6 +247,7 @@ function makeScheduledTaskDepsLayer(options: ScheduledTaskDepsOptions = {}) {
         layerOrchestrator,
         layerReceipts,
         layerServerSettings,
+        layerProjectService,
         LegacyV1ThreadImporter.layer.pipe(
           Layer.provide(Layer.mergeAll(layerOrchestrator, layerDatabase)),
         ),
