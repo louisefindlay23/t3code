@@ -31,6 +31,8 @@ const peerLinksLayer = (disabled?: string) =>
       disabled,
       link: unexpectedPeerLink("link"),
       linkUnlessLinked: unexpectedPeerLink("linkUnlessLinked"),
+      setWakeMac: unexpectedPeerLink("setWakeMac"),
+      wake: unexpectedPeerLink("wake"),
       list: Effect.die(new Error("Unexpected call to PeerLinks.list")),
       names: Effect.die(new Error("Unexpected call to PeerLinks.names")),
       get: unexpectedPeerLink("get"),

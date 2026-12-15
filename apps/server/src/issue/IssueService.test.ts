@@ -168,6 +168,7 @@ function projectServiceLayer(projects: ReadonlyArray<OrchestrationProjectShell>)
       bootstrap: unexpected("ProjectService.bootstrap"),
       update: unexpected("ProjectService.update"),
       finishClone: unexpected("ProjectService.finishClone"),
+      listAgents: unexpected("ProjectService.listAgents"),
       delete: unexpected("ProjectService.delete"),
       getById: unexpected("ProjectService.getById"),
       getByWorkspaceRoot: unexpected("ProjectService.getByWorkspaceRoot"),

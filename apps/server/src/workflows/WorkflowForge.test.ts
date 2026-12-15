@@ -105,6 +105,7 @@ const projectServiceLayer = Layer.succeed(
     bootstrap: unexpected("ProjectService.bootstrap"),
     update: unexpected("ProjectService.update"),
     finishClone: unexpected("ProjectService.finishClone"),
+    listAgents: unexpected("ProjectService.listAgents"),
     delete: unexpected("ProjectService.delete"),
     getById: unexpected("ProjectService.getById"),
     getByWorkspaceRoot: () => Effect.succeedSome(project),
