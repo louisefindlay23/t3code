@@ -552,7 +552,7 @@ export function UsageLimitsSection({
 }) {
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const presentations = useAtomValueWhileVisible(
-    environmentPresentations.presentationsWithProvidersAtom,
+    environmentPresentations.connectedPresentationsWithProvidersAtom,
     use(NativeWorkspaceTabActivityContext)?.active ?? true,
   );
   const selected = withoutHiddenLimitProviders(
@@ -735,7 +735,9 @@ type AccountScreenProps = StaticScreenProps<{
 export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const insets = useSafeAreaInsets();
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
-  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const presentations = useAtomValue(
+    environmentPresentations.connectedPresentationsWithProvidersAtom,
+  );
   const { accountKey, windowId, windowKind, environmentIds } = route.params;
   const now = useNowMinuteMs();
   const selectedIds =

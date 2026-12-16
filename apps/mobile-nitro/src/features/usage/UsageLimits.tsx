@@ -599,7 +599,9 @@ export function useUsageLimitBlocks(props: {
   const theme = useTheme();
   const m = useMessages();
   const presentations = useAtomValue(
-    enabled ? environmentPresentations.presentationsWithProvidersAtom : EMPTY_PRESENTATIONS_ATOM,
+    enabled
+      ? environmentPresentations.connectedPresentationsWithProvidersAtom
+      : EMPTY_PRESENTATIONS_ATOM,
   );
   const environmentIds = useMemo(
     () => (selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]),

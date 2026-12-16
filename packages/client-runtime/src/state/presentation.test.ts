@@ -120,6 +120,23 @@ describe("presentations with providers", () => {
     }
   });
 
+  it("drops disconnected environments from the limit views", () => {
+    const h = harness();
+    const atom = h.full.connectedPresentationsWithProvidersAtom;
+    const stop = h.registry.subscribe(atom, () => {});
+    try {
+      expect([...h.registry.get(atom).keys()]).toEqual([]);
+      h.registry.set(
+        h.state,
+        AsyncResult.success({ ...AVAILABLE_CONNECTION_STATE, phase: "connected" }),
+      );
+      expect([...h.registry.get(atom).keys()]).toEqual([FIRST, SECOND]);
+    } finally {
+      stop();
+      h.registry.dispose();
+    }
+  });
+
   it("orders pinned environments first and re-emits when pin state changes", () => {
     const h = harness();
     const stopPresentations = h.registry.subscribe(h.full.presentationsAtom, () => {});
