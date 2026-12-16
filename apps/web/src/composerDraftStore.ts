@@ -65,7 +65,6 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import { waitForDraftHeroTransition } from "./components/chat/draftHeroTransition";
-import { getLocalStorageItem } from "./hooks/useLocalStorage";
 import { readThreadPreviewState } from "./previewStateStore";
 import {
   readInstanceCustomModels,
@@ -176,6 +175,11 @@ function readRevisions(state: unknown): Record<string, ComposerRevision> {
 let localRevisions: Record<string, ComposerRevision> = {};
 /** The state the last hydration set; its change is a load, not an edit. */
 let hydratedState: object | null = null;
+/**
+ * Each thread's entry as of the last document this window read or wrote. An entry still equal to
+ * it was not edited here, so another window's newer save of it is kept rather than overwritten.
+ */
+let knownDrafts: Record<string, PersistedComposerThreadDraftState> = {};
 
 /** Names a text by its content, so one text gets one key and different texts get different keys. */
 function contentHash(text: string): string {
@@ -210,13 +214,10 @@ function keepUnreadableComposerSave(raw: string): boolean {
   return false;
 }
 
+/** Throws when storage cannot be read, which is not the same as nothing being saved. */
 function readComposerSaveText(): string | null {
-  try {
-    const raw = composerBaseStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY);
-    return typeof raw === "string" ? raw : null;
-  } catch {
-    return null;
-  }
+  const raw = composerBaseStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY);
+  return typeof raw === "string" ? raw : null;
 }
 
 type ComposerPersistState =
@@ -464,11 +465,6 @@ const PersistedComposerDraftStoreState = Schema.Struct({
   ),
 });
 type PersistedComposerDraftStoreState = typeof PersistedComposerDraftStoreState.Type;
-
-const PersistedComposerDraftStoreStorage = Schema.Struct({
-  version: Schema.Number,
-  state: PersistedComposerDraftStoreState,
-});
 
 export interface ComposerContextAddOptions {
   appendReference?: boolean;
@@ -2706,14 +2702,9 @@ function readPersistedAttachmentsFromStorage(
     return [];
   }
   try {
-    const persisted = getLocalStorageItem(
-      COMPOSER_DRAFT_STORAGE_KEY,
-      PersistedComposerDraftStoreStorage,
+    return (
+      parseComposerSave(readComposerSaveText())?.draftsByThreadKey[threadKey]?.attachments ?? []
     );
-    if (!persisted || persisted.version !== COMPOSER_DRAFT_STORAGE_VERSION) {
-      return [];
-    }
-    return persisted.state.draftsByThreadKey[threadKey]?.attachments ?? [];
   } catch {
     return [];
   }
@@ -4840,6 +4831,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
         };
         // Revisions come from the same document as the drafts, and change only if the drafts do.
         localRevisions = readRevisions(persistedState);
+        knownDrafts = { ...normalizedPersisted.draftsByThreadKey };
         hydratedState = merged;
         return merged;
       },
@@ -5000,8 +4992,11 @@ function parseComposerSave(raw: string | null): PersistedComposerDraftStoreState
 }
 
 function readComposerSave(): PersistedComposerDraftStoreState | null {
-  const raw = readComposerSaveText();
-  return raw === null ? null : parseComposerSave(raw);
+  try {
+    return parseComposerSave(readComposerSaveText());
+  } catch {
+    return null;
+  }
 }
 
 /** Starts from `base` and takes `other`'s entry wherever `takeOther` says its copy is newer. */
@@ -5009,7 +5004,7 @@ function takeNewerEntries<Base, Other>(
   base: Readonly<Record<string, Base>>,
   other: Readonly<Record<string, Other>>,
   takeOther: (key: string) => boolean,
-  convert: (value: Other, current: Base | undefined) => Base,
+  convert: (value: Other, current: Base | undefined, key: string) => Base,
 ): Record<string, Base> {
   let next: Record<string, Base> | null = null;
   for (const key of new Set([...Object.keys(base), ...Object.keys(other)])) {
@@ -5017,7 +5012,7 @@ function takeNewerEntries<Base, Other>(
     next ??= { ...base };
     const value = other[key];
     if (value === undefined) delete next[key];
-    else next[key] = convert(value, base[key]);
+    else next[key] = convert(value, base[key], key);
   }
   return next ?? (base as Record<string, Base>);
 }
@@ -5061,7 +5056,18 @@ function takeComposerSave(state: ComposerDraftStoreState): PersistedComposerDraf
             saved.draftsByThreadKey,
             local.draftsByThreadKey,
             (key) => localIsNewer(REVISION_KEY.thread(key)),
-            keepLocal,
+            // An edit that leaves this window's images alone keeps the ones another window saved.
+            // A message typed after a send starts from an empty entry and gains none.
+            (draft, savedDraft, key) => {
+              const known = knownDrafts[key];
+              return savedDraft !== undefined &&
+                known !== undefined &&
+                persistedComposerDraftHasUserContent(known) &&
+                persistedComposerDraftHasUserContent(draft) &&
+                Equal.equals(draft.attachments, known.attachments)
+                ? { ...draft, attachments: savedDraft.attachments }
+                : draft;
+            },
           ),
           draftThreadsByThreadKey: takeNewerEntries(
             saved.draftThreadsByThreadKey,
@@ -5085,6 +5091,7 @@ function takeComposerSave(state: ComposerDraftStoreState): PersistedComposerDraf
   for (const [key, revision] of Object.entries(changedAt)) {
     if (revision.at < forgetBefore && !composerSaveHasEntry(document, key)) delete changedAt[key];
   }
+  knownDrafts = { ...document.draftsByThreadKey };
   return { ...document, changedAt };
 }
 
