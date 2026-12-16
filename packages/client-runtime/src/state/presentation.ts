@@ -236,6 +236,20 @@ export function createEnvironmentPresentationAtoms<E>(input: {
     return previous !== null && mapsEqual(previous, next) ? previous : next;
   }).pipe(Atom.withLabel("environment-presentations-with-providers"));
 
+  // A disconnected environment's limits are whatever it last sent, so the limit views leave it
+  // out. Home screen widgets keep it: they rebuild while the app's connections are down.
+  const connectedPresentationsWithProvidersAtom = Atom.make((get) => {
+    const next = new Map(
+      [...get(presentationsWithProvidersAtom)].filter(
+        ([, presentation]) => presentation.connection.phase === "connected",
+      ),
+    );
+    const previous = Option.getOrNull(
+      get.self<ReadonlyMap<EnvironmentId, EnvironmentPresentationWithProviders>>(),
+    );
+    return previous !== null && mapsEqual(previous, next) ? previous : next;
+  }).pipe(Atom.withLabel("environment-presentations-connected"));
+
   return {
     presentationAtom,
     connectionPhaseAtom,
@@ -243,6 +257,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
     serverConfigsAtom,
     providersByEnvironmentAtom,
     presentationsWithProvidersAtom,
+    connectedPresentationsWithProvidersAtom,
   };
 }
 

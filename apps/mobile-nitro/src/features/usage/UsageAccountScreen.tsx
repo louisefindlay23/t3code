@@ -175,7 +175,9 @@ export function UsageAccountScreen() {
   const m = useMessages();
   const { accountKey, windowId, windowKind, environmentIds } = useRoute()
     .params as UsageRoutes["UsageAccount"];
-  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const presentations = useAtomValue(
+    environmentPresentations.connectedPresentationsWithProvidersAtom,
+  );
   const now = useNowMinuteMs();
   const [revealed, setRevealed] = useState(false);
   const selected = selectPresentations(
