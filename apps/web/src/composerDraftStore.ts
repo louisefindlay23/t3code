@@ -180,6 +180,13 @@ let hydratedState: object | null = null;
  * it was not edited here, so another window's newer save of it is kept rather than overwritten.
  */
 let knownDrafts: Record<string, PersistedComposerThreadDraftState> = {};
+/**
+ * Drafts sent or cleared here since the last save. What is typed next is a new message, so it must
+ * not take over images another window saved for the old one. A draft restored unchanged (undo,
+ * failed send) equals the last save and is left to what another window saved since.
+ */
+const clearedDraftKeys = new Set<string>();
+let pendingClearedKeys: ReadonlySet<string> = new Set();
 
 /** Names a text by its content, so one text gets one key and different texts get different keys. */
 function contentHash(text: string): string {
@@ -232,12 +239,16 @@ const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPers
     getItem: (name) => composerBaseStorage.getItem(name),
     setItem: (name, text) => {
       composerBaseStorage.setItem(name, text);
+      for (const key of pendingClearedKeys) clearedDraftKeys.delete(key);
       // Images the write held are no longer unsaved, so their warning clears.
       confirmWrittenAttachments(
         (JSON.parse(text) as StorageValue<PersistedComposerDraftStoreState>).state,
       );
     },
-    removeItem: (name) => composerBaseStorage.removeItem(name),
+    removeItem: (name) => {
+      composerBaseStorage.removeItem(name);
+      clearedDraftKeys.clear();
+    },
   },
   (value) => {
     const state =
@@ -4681,6 +4692,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           if (!current) {
             return;
           }
+          clearedDraftKeys.add(threadKey);
           const nextDraft: ComposerThreadDraftState = {
             ...current,
             ...composerDraftContent(createEmptyThreadDraft()),
@@ -4729,6 +4741,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             if (!current) {
               return state;
             }
+            clearedDraftKeys.add(threadKey);
             for (const image of current.images) {
               revokeObjectPreviewUrl(image.previewUrl);
             }
@@ -5048,6 +5061,15 @@ function takeComposerSave(state: ComposerDraftStoreState): PersistedComposerDraf
   const savedRevisions = saved?.changedAt ?? {};
   const localIsNewer = (key: string) => isNewerRevision(localRevisions[key], savedRevisions[key]);
   const keepLocal = <Value>(value: Value) => value;
+  // While only the uploading message is saved, its clear stays pending for what replaces it.
+  const cleared = new Set(
+    [...clearedDraftKeys].filter(
+      (key) =>
+        state.sendingDraftsByThreadKey[key] === undefined ||
+        composerDraftHasUserContent(state.draftsByThreadKey[key]),
+    ),
+  );
+  pendingClearedKeys = cleared;
   const document =
     saved === null
       ? local
@@ -5055,13 +5077,18 @@ function takeComposerSave(state: ComposerDraftStoreState): PersistedComposerDraf
           draftsByThreadKey: takeNewerEntries(
             saved.draftsByThreadKey,
             local.draftsByThreadKey,
-            (key) => localIsNewer(REVISION_KEY.thread(key)),
+            (key) =>
+              localIsNewer(REVISION_KEY.thread(key)) &&
+              !(
+                clearedDraftKeys.has(key) &&
+                Equal.equals(local.draftsByThreadKey[key], knownDrafts[key])
+              ),
             // An edit that leaves this window's images alone keeps the ones another window saved.
-            // A message typed after a send starts from an empty entry and gains none.
             (draft, savedDraft, key) => {
               const known = knownDrafts[key];
               return savedDraft !== undefined &&
                 known !== undefined &&
+                (draft.attachments.length > 0 || !cleared.has(key)) &&
                 persistedComposerDraftHasUserContent(known) &&
                 persistedComposerDraftHasUserContent(draft) &&
                 Equal.equals(draft.attachments, known.attachments)

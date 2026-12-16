@@ -710,7 +710,9 @@ describe("composerDraftStore context persistence", () => {
       expect(savedDraft()).toMatchObject({ prompt: "follow-up", attachments: [] });
     });
 
-    it("keeps the other tab's image when a discarded draft is restored before it is saved", async () => {
+    // The fork saves a send's clear at once, so other windows drop the sent text. The restore is then
+    // this window's newer edit, and it wins over what the other window saved before the send.
+    it("restores a discarded draft over what the other tab saved, since a send saves its clear at once", async () => {
       const { uploader, editor, editorStore } = await openTabs(seedText);
       await saveFirstImage(uploader);
       const key = scopedThreadKey(threadRef);
@@ -720,7 +722,7 @@ describe("composerDraftStore context persistence", () => {
         draftsByThreadKey: { ...state.draftsByThreadKey, [key]: discarded },
       }));
       await vi.advanceTimersByTimeAsync(300);
-      expect(savedDraft()).toMatchObject({ prompt: "uploader draft", attachments: [image] });
+      expect(savedDraft()).toMatchObject({ prompt: "draft", attachments: [] });
     });
 
     it("leaves the other tab's draft alone after a send with no follow-up", async () => {
