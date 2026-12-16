@@ -44,6 +44,7 @@ const THREAD_KEYBINDING_COMMANDS = [
   "thread.recent.previous",
   "thread.copyReference",
   "thread.openInNewWindow",
+  "thread.toggleRead",
   "thread.settle",
   "thread.pin",
   "thread.popout",

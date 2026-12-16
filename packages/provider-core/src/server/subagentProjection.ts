@@ -67,11 +67,12 @@ export function makeSubagentChildThread(input: {
   readonly targetAgentId?: AgentId | undefined;
 }): OrchestrationV2AppThread {
   // A delegated parent does not make its child a delegated thread; a child agent is explicit.
-  // Nor does a subagent take part in its parent's move.
+  // Nor does a subagent take part in its parent's move, or join its group.
   const {
     delegatedFrom: _delegatedFrom,
     agentId: _parentAgentId,
     handoff: _handoff,
+    group: _group,
     ...inherited
   } = input.parentThread;
   return {
@@ -85,6 +86,7 @@ export function makeSubagentChildThread(input: {
     titleRenamed: false,
     linkedPullRequest: null,
     pullRequests: [],
+    issues: [],
     historyOrigin: undefined,
     providerInstanceId: input.providerInstanceId,
     modelSelection: input.modelSelection,
