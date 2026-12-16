@@ -6,7 +6,7 @@ export default defineConfig({
     environment: "node",
     // The approval-text tests build million-part results, which outrun the 5 s default on a loaded runner.
     testTimeout: 15_000,
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "stories/**/*.story.ts", "benchmarks/**/*.test.ts"],
     setupFiles: [
       "../shared/src/testing/i18n.ts",
       "../shared/src/testing/longTempDir.ts",
