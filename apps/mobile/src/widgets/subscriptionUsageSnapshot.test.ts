@@ -16,9 +16,9 @@ import { buildSubscriptionUsageSnapshot } from "./subscriptionUsageSnapshot";
 const checkedAt = "2026-09-05T12:00:00.000Z";
 const now = Date.parse(checkedAt);
 const window = {
-  id: "session",
-  kind: "session",
-  label: "5 hours",
+  id: "weekly",
+  kind: "weekly",
+  label: "Weekly",
   usedPercent: 40,
   resetsAt: "2026-09-05T12:10:00.000Z",
 } as const;
@@ -64,6 +64,23 @@ describe("subscription widget snapshots", () => {
     });
     expect(snapshot.url).toBe(deepLink);
     expect(JSON.stringify(snapshot)).not.toContain("private@example.com");
+  });
+  it("shows the weekly quota, or the monthly one on a plan without it", () => {
+    const session = { ...window, id: "session", kind: "session", usedPercent: 90 } as const;
+    const monthly = { ...window, id: "monthly", kind: "monthly", usedPercent: 10 } as const;
+    const shown = (windows: NonNullable<ServerProvider["usageLimits"]>["windows"]) =>
+      buildSubscriptionUsageSnapshot(
+        presentations([provider({ usageLimits: { checkedAt, windows } })]),
+        deepLink,
+      ).providers[0]?.windows.map((entry) => entry.kind);
+    expect(shown([session, monthly, window])).toEqual(["weekly"]);
+    expect(shown([session, monthly])).toEqual(["monthly"]);
+    expect(shown([session])).toEqual([]);
+    const wide = buildSubscriptionUsageSnapshot(
+      presentations([provider({ usageLimits: { checkedAt, windows: [session, window] } })]),
+      deepLink,
+    );
+    expect(wide.providers[0]?.session?.remaining).toBe(10);
   });
   it("uses the freshest copy of an account across environments before pooling", () => {
     const input = presentations();

@@ -7,7 +7,11 @@ import { Platform } from "react-native";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { environmentCatalog } from "../connection/catalog";
 import { environmentPresentations } from "../state/presentation";
-import { republishAgentActivityWidget } from "./publishAgentActivityWidget";
+import { localAgentActivityAtom } from "./localAgentActivity";
+import {
+  publishLocalAgentActivityWidget,
+  republishAgentActivityWidget,
+} from "./publishAgentActivityWidget";
 import { publishSubscriptionUsage } from "./publishSubscriptionUsage";
 import { buildSubscriptionUsageSnapshot } from "./subscriptionUsageSnapshot";
 import { useSubscriptionUsageWidgetInstalled } from "./subscriptionUsageWidgetPresence";
@@ -23,7 +27,6 @@ function makeSnapshotAtom(resolve: MessageResolver) {
     buildSubscriptionUsageSnapshot(
       get(environmentPresentations.presentationsWithProvidersAtom),
       Linking.createURL("settings/usage", { queryParams: { tab: "limits" } }),
-      Platform.OS === "android" ? Infinity : 6,
       resolve,
     ),
   ).pipe(Atom.withEquality((a, b) => JSON.stringify(a) === JSON.stringify(b)));
@@ -79,6 +82,17 @@ function SubscriptionUsagePublisher({
   return null;
 }
 
+function LocalAgentActivityPublisher() {
+  const activity = useAtomValue(localAgentActivityAtom);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes connected agents to the native home screen widget
+  useEffect(() => {
+    publishLocalAgentActivityWidget(activity).catch((error: unknown) => {
+      console.warn("Could not update agent activity widget", error);
+    });
+  }, [activity]);
+  return null;
+}
+
 export function SubscriptionUsageCoordinator() {
   const resolve = useMessages();
   const locale = useLocale();
@@ -96,6 +110,10 @@ export function SubscriptionUsageCoordinator() {
       locale,
     ],
   );
-  if (!widgetInstalled) return null;
-  return <SubscriptionUsagePublisher locale={locale} resolve={resolve} />;
+  return (
+    <>
+      {Platform.OS === "ios" ? <LocalAgentActivityPublisher /> : null}
+      {widgetInstalled ? <SubscriptionUsagePublisher locale={locale} resolve={resolve} /> : null}
+    </>
+  );
 }

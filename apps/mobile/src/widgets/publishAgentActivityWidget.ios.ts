@@ -4,16 +4,33 @@ import { getMessages } from "gt-react-native";
 import type { MessageResolver } from "../i18n/messages";
 import {
   agentActivityWidgetTimeline,
+  type AgentActivityWidgetSnapshot,
   type AgentActivityWidgetSource,
 } from "./agentActivityWidgetTimeline";
 
+let showingLocal = false;
 let last: { readonly source: AgentActivityWidgetSource; readonly publishedAt: number } | null =
   null;
 
+/** The relay's view. Ignored while the app can read threads from its own environments. */
 export async function publishAgentActivityWidget(
   source: AgentActivityWidgetSource,
   resolve?: MessageResolver,
 ) {
+  if (showingLocal) return;
+  await publish(source, resolve);
+}
+
+/**
+ * The connected environments' own threads, which need no T3 Connect. Null when none is
+ * connected: the widget then keeps its last rows until the relay publishes.
+ */
+export async function publishLocalAgentActivityWidget(local: AgentActivityWidgetSnapshot | null) {
+  showingLocal = local !== null;
+  if (local !== null) await publish(local);
+}
+
+async function publish(source: AgentActivityWidgetSource, resolve?: MessageResolver) {
   const publishedAt = Date.now();
   last = { source, publishedAt };
   await updateTimeline(source, publishedAt, resolve);

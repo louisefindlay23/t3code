@@ -1,4 +1,5 @@
 import type { OrchestrationV2DomainEvent, ThreadId } from "@t3tools/contracts";
+import { agentActivityContentForStates } from "@t3tools/shared/agentActivityAggregate";
 import { projectThreadAwarenessV2, type AgentAwarenessState } from "@t3tools/shared/agentAwareness";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import { turnItemUpdateCanEndBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -21,7 +22,6 @@ import * as DirectApnsDevices from "./DirectApnsDevices.ts";
 import {
   type DirectApnsNotification,
   alertForTransition,
-  liveActivityContentForStates,
   makePhaseTracker,
   notificationForState,
 } from "./directApnsPolicy.ts";
@@ -103,7 +103,7 @@ const make = Effect.gen(function* () {
   const publishLiveActivities = Effect.fn("DirectApnsNotifier.publishLiveActivities")(function* () {
     const entries = yield* devices.listLiveActivities;
     const nowMs = yield* Clock.currentTimeMillis;
-    const content = liveActivityContentForStates(states.values(), nowMs);
+    const content = agentActivityContentForStates(states.values(), nowMs);
     if (entries.length === 0) return;
     const finished = content === null || content.activeCount === 0;
     const endContent = content ?? {
