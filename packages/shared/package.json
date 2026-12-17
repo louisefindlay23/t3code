@@ -509,6 +509,10 @@
       "types": "./src/usageLimits.ts",
       "import": "./src/usageLimits.ts"
     },
+    "./providerMarks": {
+      "types": "./src/providerMarks.ts",
+      "import": "./src/providerMarks.ts"
+    },
     "./desktopAppControl": {
       "types": "./src/desktopAppControl.ts",
       "import": "./src/desktopAppControl.ts"

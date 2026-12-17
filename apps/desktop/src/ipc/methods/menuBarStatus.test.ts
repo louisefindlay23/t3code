@@ -7,6 +7,7 @@ import { lowQuotaBanner } from "./menuBarStatus.ts";
 const quota = (...remaining: number[]) => [
   {
     provider: "Gemini",
+    driver: "gemini",
     windows: remaining.map((remainingPercent, i) => ({ label: `w${i}`, remainingPercent })),
   },
 ];
