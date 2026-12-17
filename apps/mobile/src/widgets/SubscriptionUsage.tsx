@@ -62,9 +62,7 @@ function SubscriptionUsage(
     const stale = provider.expiresAt > 0 && now >= provider.expiresAt;
     const main = stale ? undefined : provider.windows[0];
     const session = wide && !stale ? provider.session : undefined;
-    if (!session)
-      return [{ provider, stale, window: main, label: undefined as string | undefined }];
-    // Two rings with one logo need names.
+    if (!session) return [{ provider, stale, window: main, label: wide ? main?.label : undefined }];
     return [session, ...(main ? [main] : [])].map((window) => ({
       provider,
       stale,
