@@ -86,7 +86,11 @@ function SubscriptionUsage(
         />
         <Image
           assetName={provider.name === "Claude" ? "ClaudeMark" : "CodexMark"}
-          modifiers={[resizable(), frame({ width: 24, height: 24 }), foregroundStyle(primary)]}
+          modifiers={[
+            resizable(),
+            frame({ width: 24, height: 24 }),
+            foregroundStyle(provider.name === "Claude" && !monochrome ? "#d97757" : primary),
+          ]}
         />
       </ZStack>
     );
