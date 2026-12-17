@@ -84,21 +84,24 @@ export function useUpdateEverything(
     updateState: updateStates[index]!,
   }));
   const localTargetVersion = localUpdateVersion ?? APP_VERSION;
-  const forkTargetVersion = getServerUpdateTargetVersion(localTargetVersion);
+  // A build with a configured server version (patched nightly) names its own release. That must
+  // give way to the app update in this run, and servers must not follow npm past it.
+  const followsRegistry = getServerUpdateTargetVersion(localTargetVersion) === localTargetVersion;
+  const appTargetVersion = localUpdateVersion ?? getServerUpdateTargetVersion();
   // Servers follow the registry only when this app updates in the same run, so they never move
   // ahead of it. Preview builds have no registry track. A managed fleet can install from an update
   // mirror that trails the registry, so it keeps the version this app found.
   const registry = useAtomValue(
     lookUpNewest &&
       localUpdateVersion !== null &&
-      forkTargetVersion === localTargetVersion &&
+      followsRegistry &&
       cliReleaseChannelOf(APP_VERSION) !== "preview" &&
       machines.every((machine) => machine.serverConfig?.managedPolicy === undefined)
       ? npmReleaseAtom(desktopUpdateChannelOf(APP_VERSION))
       : noRegistryLookupAtom,
   );
   const targetVersion = resolveFleetTargetVersion(
-    forkTargetVersion,
+    appTargetVersion,
     AsyncResult.isSuccess(registry) ? (registry.value?.version ?? null) : null,
   );
   const { targets: servers, skipped } = channelSwitch
