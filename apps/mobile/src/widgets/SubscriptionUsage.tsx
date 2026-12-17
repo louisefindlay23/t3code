@@ -59,47 +59,34 @@ function SubscriptionUsage(
   const circles = providers.map((provider) => {
     const stale = provider.windows.length > 0 && now >= provider.expiresAt;
     const window = stale ? undefined : provider.windows[0];
-    const brand = provider.name === "Claude" ? "#d97757" : primary;
-    const low = window !== undefined && window.remaining <= 10;
-    const color =
-      low && !monochrome
-        ? (palette?.danger ?? (widgetEnvironment.colorScheme === "light" ? "#dc2626" : "#fca5a5"))
-        : brand;
-    // The widget renderer drops the gauge's own value label, so the number sits on top.
-    const gauge = (
+    // Colored like the iOS Batteries widget: green, then red when nearly empty.
+    const low = window !== undefined && window.remaining <= 20;
+    const light = appearance === "light";
+    const color = low ? (light ? "#ff3b30" : "#ff453a") : light ? "#34c759" : "#30d158";
+    // The widget renderer drops the gauge's own value label, so the logo sits on top.
+    const ring = (
       <ZStack>
         <Gauge
           value={(window?.remaining ?? 0) / 100}
           modifiers={[gaugeStyle("circularCapacity"), ...(monochrome ? [] : [tint(color)])]}
         />
-        <Text
-          modifiers={[
-            font({ textStyle: "subheadline", weight: "semibold" }),
-            foregroundStyle(primary),
-          ]}
-        >
-          {window ? `${window.remaining}%` : "–"}
-        </Text>
+        <Image
+          assetName={provider.name === "Claude" ? "ClaudeMark" : "CodexMark"}
+          modifiers={[resizable(), frame({ width: 24, height: 24 }), foregroundStyle(primary)]}
+        />
       </ZStack>
     );
-    const logo = (
-      <Image
-        assetName={provider.name === "Claude" ? "ClaudeMark" : "CodexMark"}
+    const percent = (
+      <Text
         modifiers={[
-          resizable(),
-          frame({ width: accessory ? 12 : 20, height: accessory ? 12 : 20 }),
-          foregroundStyle(brand),
+          font({ textStyle: accessory ? "headline" : "title2" }),
+          foregroundStyle(primary),
         ]}
-      />
+      >
+        {window ? `${window.remaining}%` : "–"}
+      </Text>
     );
-    // A circle reads as weekly, so any other window says which one it is.
-    const caption = window
-      ? window.kind === "weekly"
-        ? undefined
-        : window.label
-      : stale
-        ? text.refresh
-        : provider.detail;
+    const caption = window ? undefined : stale ? text.refresh : provider.detail;
     const modifiers = [
       accessibilityElement("ignore"),
       accessibilityLabel(
@@ -118,19 +105,19 @@ function SubscriptionUsage(
     if (accessory) {
       return (
         <HStack key={provider.name} spacing={3} modifiers={modifiers}>
-          {gauge}
-          {logo}
+          {ring}
+          {percent}
         </HStack>
       );
     }
     return (
       <VStack
         key={provider.name}
-        spacing={6}
+        spacing={10}
         modifiers={[...modifiers, frame({ maxWidth: Infinity })]}
       >
-        {gauge}
-        {logo}
+        {ring}
+        {percent}
         {caption ? (
           <Text
             modifiers={[font({ textStyle: "caption2" }), foregroundStyle(secondary), lineLimit(2)]}

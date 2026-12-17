@@ -329,20 +329,10 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
       modifiers={[size(14, 14)]}
     />
   );
-  // The logo names the provider; the text says which window when it is not the weekly one.
-  const label = (line: Extract<Line, { type: "window" }>, labelSize: number, box: number) => (
+  // The logo names the provider.
+  const label = (line: Extract<Line, { type: "window" }>, box: number) => (
     <Row verticalAlignment="center" modifiers={[width(box)]}>
       {logo(line.provider)}
-      {line.window.kind === "weekly" ? null : (
-        <Text
-          color={colors.muted}
-          maxLines={1}
-          style={{ fontSize: labelSize }}
-          modifiers={[padding(4, 0, 0, 0)]}
-        >
-          {line.window.label}
-        </Text>
-      )}
     </Row>
   );
 
@@ -371,7 +361,7 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
           verticalAlignment="center"
           modifiers={[fillMaxWidth(), height(rowHeight)]}
         >
-          {label(line, 10, compactLabelWidth)}
+          {label(line, compactLabelWidth)}
           <Spacer modifiers={[width(compactGap)]} />
           {bar(line, contentWidth - compactLabelWidth - compactGap - percentWidth, 6, false)}
           <Box contentAlignment="centerEnd" modifiers={[width(percentWidth)]}>
@@ -392,7 +382,7 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
           modifiers={[fillMaxWidth(), height(rowHeight)]}
         >
           <Row verticalAlignment="center" modifiers={[fillMaxWidth()]}>
-            {label(line, 11, stackedLabelWidth)}
+            {label(line, stackedLabelWidth)}
             <Spacer modifiers={[width(stackedHeaderGap)]} />
             <Box contentAlignment="centerEnd" modifiers={[fillMaxWidth()]}>
               <Row verticalAlignment="bottom">
@@ -422,7 +412,7 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
         modifiers={[fillMaxWidth(), height(rowHeight)]}
       >
         <Column modifiers={[width(labelWidth)]}>
-          {label(line, 10, labelWidth)}
+          {label(line, labelWidth)}
           <Row verticalAlignment="bottom">
             {percentText(line.window.remaining, 18)}
             <Text
