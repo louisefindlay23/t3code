@@ -25,12 +25,10 @@ const MenuBarStatus = Schema.Struct({
   working: Schema.Array(
     Schema.Struct({ ...Thread, startedAt: Schema.optionalKey(Text(40)) }),
   ).check(Schema.isMaxLength(20)),
-  recent: Schema.Array(Schema.Struct({ ...Thread, completedAt: Text(40) })).check(
-    Schema.isMaxLength(6),
-  ),
   quotas: Schema.Array(
     Schema.Struct({
       provider: Text(64),
+      driver: Text(64),
       windows: Schema.Array(
         Schema.Struct({
           label: Text(32),
@@ -99,9 +97,7 @@ export const installMenuBarStatus = Effect.fn("desktop.ipc.installMenuBarStatus"
       labels: {
         working: m(msg`T3 Code: ${{ count: latest.working.length }} working`),
         idle: m(msg("T3 Code")),
-        recent: m(msg("Recent")),
         quota: m(msg("Quota")),
-        ago: m(msg({ context: "time since a thread finished, as in 5m ago" })`ago`),
         open: m(msg("Open T3 Code")),
         quit: m(msg("Quit")),
       },

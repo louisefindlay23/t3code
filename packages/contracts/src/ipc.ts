@@ -1177,9 +1177,9 @@ export interface DesktopBridge {
       icon: string;
       attention: ReadonlyArray<{ ref: string; title: string; kind: "approval" | "failed" }>;
       working: ReadonlyArray<{ ref: string; title: string; startedAt?: string }>;
-      recent: ReadonlyArray<{ ref: string; title: string; completedAt: string }>;
       quotas: ReadonlyArray<{
         provider: string;
+        driver: string;
         windows: ReadonlyArray<{ label: string; remainingPercent: number; resetsAt?: string }>;
       }>;
     } | null,
