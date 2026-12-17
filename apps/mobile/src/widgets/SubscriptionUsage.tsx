@@ -56,9 +56,23 @@ function SubscriptionUsage(
     // oxlint-disable-next-line t3code/no-untranslated-copy -- widget fallback until the app publishes translated text
     { name: "Claude", detail: "Open T3 to connect", windows: [], expiresAt: 0 },
   ];
-  const circles = providers.map((provider) => {
-    const stale = provider.windows.length > 0 && now >= provider.expiresAt;
-    const window = stale ? undefined : provider.windows[0];
+  // The small and Lock Screen sizes fit one ring per provider; wider ones add the session quota.
+  const wide = !accessory && widgetEnvironment.widgetFamily !== "systemSmall";
+  const rings = providers.flatMap((provider) => {
+    const stale = provider.expiresAt > 0 && now >= provider.expiresAt;
+    const main = stale ? undefined : provider.windows[0];
+    const session = wide && !stale ? provider.session : undefined;
+    if (!session)
+      return [{ provider, stale, window: main, label: undefined as string | undefined }];
+    // Two rings with one logo need names.
+    return [session, ...(main ? [main] : [])].map((window) => ({
+      provider,
+      stale,
+      window,
+      label: window.label,
+    }));
+  });
+  const circles = rings.map(({ provider, stale, window, label }) => {
     // Colored like the iOS Batteries widget: green, then red when nearly empty.
     const low = window !== undefined && window.remaining <= 20;
     const light = appearance === "light";
@@ -104,7 +118,7 @@ function SubscriptionUsage(
     ];
     if (accessory) {
       return (
-        <HStack key={provider.name} spacing={3} modifiers={modifiers}>
+        <HStack key={`${provider.name}-${window?.kind}`} spacing={3} modifiers={modifiers}>
           {ring}
           {percent}
         </HStack>
@@ -112,12 +126,19 @@ function SubscriptionUsage(
     }
     return (
       <VStack
-        key={provider.name}
-        spacing={10}
+        key={`${provider.name}-${window?.kind}`}
+        spacing={wide ? 6 : 10}
         modifiers={[...modifiers, frame({ maxWidth: Infinity })]}
       >
         {ring}
         {percent}
+        {label ? (
+          <Text
+            modifiers={[font({ textStyle: "caption2" }), foregroundStyle(secondary), lineLimit(1)]}
+          >
+            {label}
+          </Text>
+        ) : null}
         {caption ? (
           <Text
             modifiers={[font({ textStyle: "caption2" }), foregroundStyle(secondary), lineLimit(2)]}

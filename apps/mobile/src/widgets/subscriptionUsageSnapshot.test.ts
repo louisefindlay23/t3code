@@ -76,6 +76,11 @@ describe("subscription widget snapshots", () => {
     expect(shown([session, monthly, window])).toEqual(["weekly"]);
     expect(shown([session, monthly])).toEqual(["monthly"]);
     expect(shown([session])).toEqual([]);
+    const wide = buildSubscriptionUsageSnapshot(
+      presentations([provider({ usageLimits: { checkedAt, windows: [session, window] } })]),
+      deepLink,
+    );
+    expect(wide.providers[0]?.session?.remaining).toBe(10);
   });
   it("uses the freshest copy of an account across environments before pooling", () => {
     const input = presentations();

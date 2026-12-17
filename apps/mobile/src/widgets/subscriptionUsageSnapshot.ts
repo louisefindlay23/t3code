@@ -58,6 +58,8 @@ export interface SubscriptionUsageSnapshot {
       accounts?: WidgetLimitAccount[];
     }>;
     expiresAt: number;
+    /** The five-hour quota, for widget sizes with room for a second ring. */
+    session?: { kind: string; label: string; remaining: number; reset: string };
   }>;
 }
 
@@ -160,6 +162,20 @@ const resetTime = (at: number) =>
     minute: "2-digit",
   });
 
+function widgetWindow(window: LimitPoolWindow, resolve: MessageResolver) {
+  const next = window.resets[0];
+  return {
+    kind: window.kind,
+    label: window.label,
+    remaining: Math.round(window.remainingPercent),
+    reset: next
+      ? isUpcoming(next)
+        ? resolve(msg`Next reset ${{ time: resetTime(next.at) }}`)
+        : resolve(msg`Reset ${{ time: resetTime(next.at) }}`)
+      : resolve(msg("Reset time unavailable")),
+  };
+}
+
 function subscriptionUsageText(resolve: MessageResolver): SubscriptionUsageText {
   return {
     refresh: resolve(msg`Open ${{ app: "T3" }} to refresh`),
@@ -216,9 +232,12 @@ function subscriptionUsageProps(
           pool.windows.find((candidate) => candidate.kind === "weekly") ??
           pool.windows.find((candidate) => candidate.kind === "monthly") ??
           pool.windows.find((candidate) => candidate.kind === "other");
+        const session = pool.windows.find((candidate) => candidate.kind === "session");
         const expiresAt = Math.min(
           checkedAt + SNAPSHOT_MAX_AGE,
-          ...(window?.resets.filter(isUpcoming).map((reset) => reset.at) ?? []),
+          ...[window, session].flatMap(
+            (shown) => shown?.resets.filter(isUpcoming).map((reset) => reset.at) ?? [],
+          ),
         );
         const fresh = Number.isFinite(expiresAt) && expiresAt > now;
         return {
@@ -242,20 +261,10 @@ function subscriptionUsageProps(
           expiresAt: fresh ? expiresAt : 0,
           windows:
             fresh && window
-              ? [
-                  {
-                    kind: window.kind,
-                    label: window.label,
-                    remaining: Math.round(window.remainingPercent),
-                    reset: window.resets[0]
-                      ? isUpcoming(window.resets[0])
-                        ? resolve(msg`Next reset ${{ time: resetTime(window.resets[0].at) }}`)
-                        : resolve(msg`Reset ${{ time: resetTime(window.resets[0].at) }}`)
-                      : resolve(msg("Reset time unavailable")),
-                    accounts: widgetAccounts(window, resolve),
-                  },
-                ]
+              ? [{ ...widgetWindow(window, resolve), accounts: widgetAccounts(window, resolve) }]
               : [],
+          // expo-widgets cannot convert an explicit undefined into a Kotlin value.
+          ...(fresh && session && { session: widgetWindow(session, resolve) }),
         };
       }),
   };
