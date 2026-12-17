@@ -1,5 +1,8 @@
 import type { MessageResolver } from "../i18n/messages";
-import type { AgentActivityWidgetSource } from "./agentActivityWidgetTimeline";
+import type {
+  AgentActivityWidgetSnapshot,
+  AgentActivityWidgetSource,
+} from "./agentActivityWidgetTimeline";
 
 export async function publishAgentActivityWidget(
   _source: AgentActivityWidgetSource,
@@ -7,3 +10,5 @@ export async function publishAgentActivityWidget(
 ) {}
 
 export async function republishAgentActivityWidget(_resolve: MessageResolver) {}
+
+export async function publishLocalAgentActivityWidget(_local: AgentActivityWidgetSnapshot | null) {}

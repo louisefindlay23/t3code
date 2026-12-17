@@ -9,11 +9,16 @@ import type { AgentActivityProps, AgentActivityText } from "./AgentActivity";
 // claiming an agent is still working. Matches the Live Activity's stale date.
 export const AGENT_ACTIVITY_WIDGET_STALE_AFTER_MS = 10 * 60_000;
 
+export interface AgentActivityWidgetSnapshot {
+  readonly kind: "snapshot";
+  readonly aggregate: RelayAgentActivityAggregateState | null;
+}
+
 export type AgentActivityWidgetSource =
   | { readonly kind: "signed-out" }
   | { readonly kind: "unavailable" }
   | { readonly kind: "loading" }
-  | { readonly kind: "snapshot"; readonly aggregate: RelayAgentActivityAggregateState | null };
+  | AgentActivityWidgetSnapshot;
 
 function countTable(maxCount: number, format: (count: number) => string) {
   return Object.fromEntries(
@@ -95,7 +100,7 @@ export function agentActivityWidgetTimeline(
       title: "T3 Code",
       subtitle:
         source.kind === "signed-out"
-          ? resolve(msg`Sign in to ${{ product: "T3 Connect" }} to see agents`)
+          ? resolve(msg`Open ${{ app: "T3" }} to see agents`)
           : source.kind === "unavailable"
             ? resolve(msg`Couldn't reach ${{ product: "T3 Connect" }}`)
             : source.kind === "loading"

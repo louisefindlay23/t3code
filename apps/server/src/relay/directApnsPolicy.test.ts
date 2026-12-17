@@ -1,3 +1,4 @@
+import { agentActivityContentForStates } from "@t3tools/shared/agentActivityAggregate";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 import type { AgentAwarenessState } from "@t3tools/shared/agentAwareness";
@@ -5,7 +6,6 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import {
   alertForTransition,
-  liveActivityContentForStates,
   DIRECT_APNS_TERMINAL_FRESHNESS_MS,
   makePhaseTracker,
   notificationForState,
@@ -222,7 +222,7 @@ describe("live activity content", () => {
     state({ threadId: ThreadId.make(id), ...overrides });
 
   it("lists needs-attention threads first and counts only in-flight work", () => {
-    const content = liveActivityContentForStates(
+    const content = agentActivityContentForStates(
       [
         thread("running", { phase: "running", updatedAt: "2026-09-04T11:59:50.000Z" }),
         thread("approval", {
@@ -240,15 +240,15 @@ describe("live activity content", () => {
 
   it("names a failed run and keeps finished rows for 15 minutes", () => {
     const failed = thread("failed", { phase: "failed", updatedAt: "2026-09-04T11:50:00.000Z" });
-    expect(liveActivityContentForStates([failed], NOW_MS)?.subtitle).toBe("Agent work failed");
+    expect(agentActivityContentForStates([failed], NOW_MS)?.subtitle).toBe("Agent work failed");
     const done = thread("done", { phase: "completed", updatedAt: "2026-09-04T11:50:00.000Z" });
-    expect(liveActivityContentForStates([done], NOW_MS)?.subtitle).toBe("Agent work completed");
+    expect(agentActivityContentForStates([done], NOW_MS)?.subtitle).toBe("Agent work completed");
     const old = thread("old", { phase: "completed", updatedAt: "2026-09-04T11:40:00.000Z" });
-    expect(liveActivityContentForStates([old], NOW_MS)).toBeNull();
+    expect(agentActivityContentForStates([old], NOW_MS)).toBeNull();
   });
 
   it("drops running rows from an environment that died mid-run", () => {
     const stuck = thread("stuck", { phase: "running", updatedAt: "2026-09-04T09:00:00.000Z" });
-    expect(liveActivityContentForStates([stuck], NOW_MS)).toBeNull();
+    expect(agentActivityContentForStates([stuck], NOW_MS)).toBeNull();
   });
 });

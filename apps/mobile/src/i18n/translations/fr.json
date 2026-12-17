@@ -11106,6 +11106,7 @@
   "bae08e8a0a01c39a": "Envoyez un message avant de soumettre des commentaires.",
   "b5b36c15ab6a86c1": "Échec de l’enregistrement du message en file d’attente.",
   "dda9fdfd76d93cca": ["En cours depuis ", ["elapsed"], " s"],
+  "b1451ddbe36cc32b": ["Ouvrez ", ["app"], " pour voir les agents"],
   "1e9683e8ced34c3f": "Remonter",
   "3d7bbc303ccd2dd1": "Plus d’actions",
   "7396d44bd1e6a2d7": "Effacer la recherche",

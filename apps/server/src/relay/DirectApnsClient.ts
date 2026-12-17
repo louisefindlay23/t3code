@@ -1,5 +1,6 @@
 import * as NodeHttp2 from "node:http2";
 
+import type { AgentActivityContent } from "@t3tools/shared/agentActivityAggregate";
 import { makeApnsProviderTokenCache } from "@t3tools/shared/apnsProviderToken";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -12,7 +13,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import type { DirectApnsNotification, DirectLiveActivityContent } from "./directApnsPolicy.ts";
+import type { DirectApnsNotification } from "./directApnsPolicy.ts";
 import type { StoredPushDevice } from "./DirectApnsDevices.ts";
 
 const APNS_PRODUCTION_ORIGIN = "https://api.push.apple.com";
@@ -99,7 +100,7 @@ export class DirectApnsClient extends Context.Service<
       };
       readonly token: string;
       readonly event: LiveActivityEvent;
-      readonly content: DirectLiveActivityContent;
+      readonly content: AgentActivityContent;
       readonly alert?: { readonly title: string; readonly body: string };
     }) => Effect.Effect<DirectApnsSendResult>;
   }
