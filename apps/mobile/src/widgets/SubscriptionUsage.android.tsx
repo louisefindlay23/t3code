@@ -58,25 +58,20 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
   const text = props.text ?? {
     refresh: "Open T3 to refresh",
     left: "left",
-    asOf: "As of {time}",
-    tapToConnect: "Tap to connect in T3",
-    moreInApp: {} as Record<string, string>,
   };
   const providers = props.providers ?? [
     // oxlint-disable-next-line t3code/no-untranslated-copy -- widget fallback until the app publishes translated text
-    { name: "Codex", detail: "Open T3 to connect", windows: [], expiresAt: 0, totalWindows: 0 },
+    { name: "Codex", detail: "Open T3 to connect", windows: [], expiresAt: 0 },
     // oxlint-disable-next-line t3code/no-untranslated-copy -- widget fallback until the app publishes translated text
-    { name: "Claude", detail: "Open T3 to connect", windows: [], expiresAt: 0, totalWindows: 0 },
+    { name: "Claude", detail: "Open T3 to connect", windows: [], expiresAt: 0 },
   ];
 
   const pad = 14;
   const labelWidth = 92;
-  const footer = 16;
   const widgetWidth = environment.width ?? 320;
   const widgetHeight = environment.height ?? 200;
   const contentWidth = Math.max(0, widgetWidth - pad * 2);
-  const contentHeight = Math.max(0, widgetHeight - pad * 2 - footer);
-  const kindOrder: Record<string, number> = { session: 0, weekly: 1 };
+  const contentHeight = Math.max(0, widgetHeight - pad * 2);
 
   type Line =
     | {
@@ -97,30 +92,19 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
           text: stale ? text.refresh : provider.detail,
         },
       ];
-    return [...provider.windows]
-      .sort((a, b) => (kindOrder[a.kind ?? ""] ?? 2) - (kindOrder[b.kind ?? ""] ?? 2))
-      .map((window) => ({
-        type: "window",
-        provider: provider.name,
-        color: provider.colors?.[appearance] ?? colors.onSurface,
-        window,
-      }));
+    return provider.windows.map((window) => ({
+      type: "window",
+      provider: provider.name,
+      color: provider.colors?.[appearance] ?? colors.onSurface,
+      window,
+    }));
   });
 
-  // The snapshot keeps a few windows per provider; the rest still count toward "N more".
-  const dropped = providers.reduce(
-    (sum, provider) =>
-      lines.some((line) => line.type === "window" && line.provider === provider.name)
-        ? sum + Math.max(0, (provider.totalWindows ?? 0) - provider.windows.length)
-        : sum,
-    0,
-  );
-  const slots = lines.length + (dropped > 0 ? 1 : 0);
+  const slots = lines.length;
   // Narrow widgets stack the label above a full-width bar so bars and reset badges fit without clipping.
   const narrow = contentWidth < 250;
   const stackedRow = 48;
   const wideRow = 34;
-  const compactRow = 20;
   const layout: "stacked" | "wide" | "compact" = narrow
     ? slots * stackedRow <= contentHeight
       ? "stacked"
@@ -128,12 +112,7 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
     : slots * wideRow <= contentHeight
       ? "wide"
       : "compact";
-  const minRow = layout === "stacked" ? stackedRow : layout === "wide" ? wideRow : compactRow;
-  // Glance columns hold at most ten children, the overflow note included.
-  const capacity = Math.max(1, Math.min(9, Math.floor(contentHeight / minRow)));
-  const shown = slots > capacity ? lines.slice(0, capacity - 1) : lines;
-  const hidden = lines.length - shown.length + dropped;
-  const visibleSlots = Math.max(1, shown.length + (hidden > 0 ? 1 : 0));
+  const visibleSlots = Math.max(1, slots);
   // Share spare height across rows and center short lists so tall widgets do not leave a bottom void.
   const maxRowHeight = layout === "stacked" ? 88 : layout === "wide" ? 80 : 30;
   const rowHeight = Math.min(maxRowHeight, contentHeight / visibleSlots);
@@ -342,8 +321,32 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
     </Text>
   );
 
+  const logo = (provider: string) => (
+    <Image
+      source={{ uri: provider === "Claude" ? "t3_provider_claude" : "t3_provider_codex" }}
+      tint={provider === "Claude" ? "#d97757" : colors.onSurface}
+      contentDescription={provider}
+      modifiers={[size(14, 14)]}
+    />
+  );
+  // The logo names the provider; the text says which window when it is not the weekly one.
+  const label = (line: Extract<Line, { type: "window" }>, labelSize: number, box: number) => (
+    <Row verticalAlignment="center" modifiers={[width(box)]}>
+      {logo(line.provider)}
+      {line.window.kind === "weekly" ? null : (
+        <Text
+          color={colors.muted}
+          maxLines={1}
+          style={{ fontSize: labelSize }}
+          modifiers={[padding(4, 0, 0, 0)]}
+        >
+          {line.window.label}
+        </Text>
+      )}
+    </Row>
+  );
+
   const row = (line: Line) => {
-    const label = `${line.provider} ${line.type === "window" ? line.window.label : ""}`.trim();
     if (line.type === "note")
       return (
         <Row
@@ -351,9 +354,8 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
           verticalAlignment="center"
           modifiers={[fillMaxWidth(), height(rowHeight)]}
         >
-          <Text color={colors.onSurface} maxLines={1} style={{ fontSize: 11 }}>
-            {`${line.provider}  `}
-          </Text>
+          {logo(line.provider)}
+          <Spacer modifiers={[width(6)]} />
           <Text color={colors.muted} maxLines={1} style={{ fontSize: 11 }}>
             {line.text}
           </Text>
@@ -364,15 +366,12 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
       const percentWidth = 40;
       const compactLabelWidth = Math.min(labelWidth, Math.floor(contentWidth * 0.45));
       return (
-        <Row key={label} verticalAlignment="center" modifiers={[fillMaxWidth(), height(rowHeight)]}>
-          <Text
-            color={colors.muted}
-            maxLines={1}
-            style={{ fontSize: 10 }}
-            modifiers={[width(compactLabelWidth)]}
-          >
-            {label}
-          </Text>
+        <Row
+          key={line.provider}
+          verticalAlignment="center"
+          modifiers={[fillMaxWidth(), height(rowHeight)]}
+        >
+          {label(line, 10, compactLabelWidth)}
           <Spacer modifiers={[width(compactGap)]} />
           {bar(line, contentWidth - compactLabelWidth - compactGap - percentWidth, 6, false)}
           <Box contentAlignment="centerEnd" modifiers={[width(percentWidth)]}>
@@ -388,19 +387,12 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
       const stackedLabelWidth = Math.max(0, contentWidth - metricWidth - stackedHeaderGap);
       return (
         <Column
-          key={label}
+          key={line.provider}
           verticalAlignment="center"
           modifiers={[fillMaxWidth(), height(rowHeight)]}
         >
           <Row verticalAlignment="center" modifiers={[fillMaxWidth()]}>
-            <Text
-              color={colors.muted}
-              maxLines={1}
-              style={{ fontSize: 11 }}
-              modifiers={[width(stackedLabelWidth)]}
-            >
-              {label}
-            </Text>
+            {label(line, 11, stackedLabelWidth)}
             <Spacer modifiers={[width(stackedHeaderGap)]} />
             <Box contentAlignment="centerEnd" modifiers={[fillMaxWidth()]}>
               <Row verticalAlignment="bottom">
@@ -424,11 +416,13 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
       );
     }
     return (
-      <Row key={label} verticalAlignment="center" modifiers={[fillMaxWidth(), height(rowHeight)]}>
+      <Row
+        key={line.provider}
+        verticalAlignment="center"
+        modifiers={[fillMaxWidth(), height(rowHeight)]}
+      >
         <Column modifiers={[width(labelWidth)]}>
-          <Text color={colors.muted} maxLines={1} style={{ fontSize: 10 }}>
-            {label}
-          </Text>
+          {label(line, 10, labelWidth)}
           <Row verticalAlignment="bottom">
             {percentText(line.window.remaining, 18)}
             <Text
@@ -456,32 +450,8 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
     >
       <Column modifiers={[fillMaxSize(), paddingAll(pad)]}>
         <Column verticalAlignment="center" modifiers={[fillMaxWidth(), height(contentHeight)]}>
-          {shown.map(row)}
-          {hidden > 0 ? (
-            <Text color={colors.muted} maxLines={1} style={{ fontSize: 10 }}>
-              {/* oxlint-disable-next-line t3code/no-untranslated-copy -- widget fallback until the app publishes translated text */}
-              {text.moreInApp[String(hidden)] ?? `${hidden} more in T3`}
-            </Text>
-          ) : null}
+          {lines.map(row)}
         </Column>
-        <Text
-          color={colors.muted}
-          maxLines={1}
-          style={{ fontSize: 10 }}
-          modifiers={[height(footer)]}
-        >
-          {props.checkedAt
-            ? text.asOf.replace(
-                "{time}",
-                new Date(props.checkedAt).toLocaleString(undefined, {
-                  hour: "numeric",
-                  minute: "2-digit",
-                  month: "short",
-                  day: "numeric",
-                }),
-              )
-            : text.tapToConnect}
-        </Text>
       </Column>
     </Button>
   );
