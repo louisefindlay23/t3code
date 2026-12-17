@@ -1,4 +1,4 @@
-import { Gauge, HStack, Image, Spacer, Text, VStack } from "@expo/ui/swift-ui";
+import { Gauge, HStack, Image, Spacer, Text, VStack, ZStack } from "@expo/ui/swift-ui";
 import {
   accessibilityElement,
   accessibilityLabel,
@@ -65,16 +65,22 @@ function SubscriptionUsage(
       low && !monochrome
         ? (palette?.danger ?? (widgetEnvironment.colorScheme === "light" ? "#dc2626" : "#fca5a5"))
         : brand;
+    // The widget renderer drops the gauge's own value label, so the number sits on top.
     const gauge = (
-      <Gauge
-        value={(window?.remaining ?? 0) / 100}
-        currentValueLabel={
-          <Text modifiers={[foregroundStyle(primary)]}>
-            {window ? `${window.remaining}%` : "–"}
-          </Text>
-        }
-        modifiers={[gaugeStyle("circularCapacity"), ...(monochrome ? [] : [tint(color)])]}
-      />
+      <ZStack>
+        <Gauge
+          value={(window?.remaining ?? 0) / 100}
+          modifiers={[gaugeStyle("circularCapacity"), ...(monochrome ? [] : [tint(color)])]}
+        />
+        <Text
+          modifiers={[
+            font({ textStyle: "subheadline", weight: "semibold" }),
+            foregroundStyle(primary),
+          ]}
+        >
+          {window ? `${window.remaining}%` : "–"}
+        </Text>
+      </ZStack>
     );
     const logo = (
       <Image
