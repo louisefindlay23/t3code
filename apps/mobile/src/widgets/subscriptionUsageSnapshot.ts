@@ -59,12 +59,19 @@ export interface SubscriptionUsageSnapshot {
     }>;
     expiresAt: number;
     /** The five-hour quota, for widget sizes with room for a second ring. */
-    session?: { kind: string; label: string; remaining: number; reset: string };
+    session?: {
+      kind: string;
+      label: string;
+      remaining: number;
+      reset: string;
+      expiresAt: number;
+    };
   }>;
 }
 
-// Snapshots expire after 15 minutes; suspended refresh requires a separate authenticated transport.
-const SNAPSHOT_MAX_AGE = 15 * 60_000;
+// The app cannot refresh while suspended, so a reading stays until its quota resets. This caps
+// quotas that report no reset time.
+const UNKNOWN_RESET_MAX_AGE = 24 * 60 * 60_000;
 export const WIDGET_REFRESH_INTERVAL = 5 * 60_000;
 
 export function createWidgetRefresher<Id>(refresh: (id: Id) => Promise<unknown>) {
@@ -233,12 +240,11 @@ function subscriptionUsageProps(
           pool.windows.find((candidate) => candidate.kind === "monthly") ??
           pool.windows.find((candidate) => candidate.kind === "other");
         const session = pool.windows.find((candidate) => candidate.kind === "session");
-        const expiresAt = Math.min(
-          checkedAt + SNAPSHOT_MAX_AGE,
-          ...[window, session].flatMap(
-            (shown) => shown?.resets.filter(isUpcoming).map((reset) => reset.at) ?? [],
-          ),
-        );
+        const expiry = (shown: LimitPoolWindow | undefined) => {
+          const resets = shown?.resets.filter(isUpcoming).map((reset) => reset.at) ?? [];
+          return resets.length > 0 ? Math.min(...resets) : checkedAt + UNKNOWN_RESET_MAX_AGE;
+        };
+        const expiresAt = expiry(window);
         const fresh = Number.isFinite(expiresAt) && expiresAt > now;
         return {
           name,
@@ -264,7 +270,10 @@ function subscriptionUsageProps(
               ? [{ ...widgetWindow(window, resolve), accounts: widgetAccounts(window, resolve) }]
               : [],
           // expo-widgets cannot convert an explicit undefined into a Kotlin value.
-          ...(fresh && session && { session: widgetWindow(session, resolve) }),
+          ...(fresh &&
+            session && {
+              session: { ...widgetWindow(session, resolve), expiresAt: expiry(session) },
+            }),
         };
       }),
   };
@@ -302,7 +311,8 @@ export function buildSubscriptionUsageSnapshot(
 }
 
 export function subscriptionUsageTimeline(snapshot: SubscriptionUsageSnapshot, now: number, m: M) {
-  const deadlines = [...new Set(snapshot.providers.map((p) => p.expiresAt))]
+  const expiries = snapshot.providers.flatMap((p) => [p.expiresAt, p.session?.expiresAt ?? 0]);
+  const deadlines = [...new Set(expiries)]
     .filter((deadline) => deadline > now)
     .sort((a, b) => a - b);
   return [now, ...deadlines].map((date) => ({
