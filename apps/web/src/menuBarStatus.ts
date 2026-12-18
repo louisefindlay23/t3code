@@ -3,6 +3,7 @@ import {
   hasUnseenCompletion,
   resolveThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
 import { collectLimitAccounts, collectLimitPools } from "@t3tools/shared/usageLimits";
 import type { AnyRouter } from "@tanstack/react-router";
@@ -59,7 +60,15 @@ export function startMenuBarStatus(registry: AtomRegistry.AtomRegistry, router: 
           attention.push({ ...entry, kind: "failed" });
           continue;
         }
-        if (hasUnseenCompletion(thread)) unread += 1;
+        // Only what the thread list still shows as Done.
+        if (
+          hasUnseenCompletion(thread) &&
+          thread.settledOverride !== "settled" &&
+          thread.source.lineage.relationshipToParent !== "subagent" &&
+          !effectiveSnoozed(thread, { now: new Date().toISOString() })
+        ) {
+          unread += 1;
+        }
       }
 
       // The same rings as the iOS widget: the session quota, then the weekly or longer one.
