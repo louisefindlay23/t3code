@@ -80,7 +80,10 @@ describe("subscription widget snapshots", () => {
       presentations([provider({ usageLimits: { checkedAt, windows: [session, window] } })]),
       deepLink,
     );
-    expect(wide.providers[0]?.session?.remaining).toBe(10);
+    expect(wide.providers[0]?.session).toMatchObject({
+      remaining: 10,
+      expiresAt: now + 10 * 60_000,
+    });
   });
   it("uses the freshest copy of an account across environments before pooling", () => {
     const input = presentations();
@@ -101,7 +104,7 @@ describe("subscription widget snapshots", () => {
     expect(snapshot.providers[0]?.detail).toBe("Subscription remaining");
     expect(snapshot.providers[0]?.windows[0]?.remaining).toBe(20);
   });
-  it("extends widget expiry after unchanged polls via check-stamp deltas without resending catalogs", () => {
+  it("keeps a reading until its reset and takes check-stamp deltas without resending catalogs", () => {
     const farReset = "2026-09-05T18:00:00.000Z";
     const models = Array.from({ length: 20 }, (_, index) => ({
       slug: `model-${index}`,
@@ -149,8 +152,8 @@ describe("subscription widget snapshots", () => {
     );
     expect(before.checkedAt).toBe(now);
     expect(before.providers.map((entry) => entry.expiresAt)).toEqual([
-      now + 15 * 60_000,
-      now + 15 * 60_000,
+      Date.parse(farReset),
+      Date.parse(farReset),
     ]);
 
     const tenMinutesLater = "2026-09-05T12:10:00.000Z";
@@ -192,8 +195,8 @@ describe("subscription widget snapshots", () => {
     );
     expect(after.checkedAt).toBe(tenMinutesLaterMs);
     expect(after.providers.map((entry) => entry.expiresAt)).toEqual([
-      tenMinutesLaterMs + 15 * 60_000,
-      tenMinutesLaterMs + 15 * 60_000,
+      Date.parse(farReset),
+      Date.parse(farReset),
     ]);
   });
 });

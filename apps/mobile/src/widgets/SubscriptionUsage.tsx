@@ -61,7 +61,10 @@ function SubscriptionUsage(
   const rings = providers.flatMap((provider) => {
     const stale = provider.expiresAt > 0 && now >= provider.expiresAt;
     const main = stale ? undefined : provider.windows[0];
-    const session = wide && !stale ? provider.session : undefined;
+    const session =
+      wide && !stale && provider.session && now < provider.session.expiresAt
+        ? provider.session
+        : undefined;
     if (!session) return [{ provider, stale, window: main, label: wide ? main?.label : undefined }];
     return [session, ...(main ? [main] : [])].map((window) => ({
       provider,
