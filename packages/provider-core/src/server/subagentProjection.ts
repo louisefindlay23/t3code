@@ -1,3 +1,5 @@
+import { graphemePrefix } from "@t3tools/shared/graphemes";
+
 import type {
   EventId,
   AgentId,
@@ -27,8 +29,6 @@ import * as Struct from "effect/Struct";
 import { derive } from "./IdAllocator.ts";
 import { isOrchestrationV2WorkActive, latestProviderTurnForAttempt } from "@t3tools/contracts";
 
-const titleGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
 function trimmed(value: string | null | undefined): string | undefined {
   const result = value?.trim();
   return result && result.length > 0 ? result : undefined;
@@ -44,13 +44,7 @@ export function subagentThreadTitle(input: {
   if (detail === undefined) {
     return `${input.parentTitle} subagent ${input.ordinal}`;
   }
-  if (detail.length <= 72) return detail;
-  let prefix = "";
-  for (const { segment } of titleGraphemes.segment(detail)) {
-    if (prefix.length + segment.length > 69) break;
-    prefix += segment;
-  }
-  return `${prefix}...`;
+  return detail.length <= 72 ? detail : `${graphemePrefix(detail, 69)}...`;
 }
 
 export function makeSubagentChildThread(input: {
@@ -66,11 +60,12 @@ export function makeSubagentChildThread(input: {
   readonly creationSource: OrchestrationV2CreationSource;
   readonly targetAgentId?: AgentId | undefined;
 }): OrchestrationV2AppThread {
-  // A delegated parent does not make its child a delegated thread; a child agent is explicit.
+  // A delegated or agent-launched parent does not make its child one; a child agent is explicit.
   // Nor does a subagent take part in its parent's move, or join its group.
   const {
     delegatedFrom: _delegatedFrom,
     agentId: _parentAgentId,
+    launchedFrom: _launchedFrom,
     handoff: _handoff,
     group: _group,
     ...inherited

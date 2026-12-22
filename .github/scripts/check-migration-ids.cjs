@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 
 const source = fs.readFileSync("apps/server/src/persistence/Migrations.ts", "utf8");
-const entries = [...source.matchAll(/^\s*\[(\d+), "(\w+)", Migration\d+\],$/gm)].map((match) => [
+const entries = [...source.matchAll(/\[\s*(\d+),\s*"(\w+)",\s*\(\) => import\(/g)].map((match) => [
   Number(match[1]),
   match[2],
 ]);
