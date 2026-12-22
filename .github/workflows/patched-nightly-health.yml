@@ -49,6 +49,11 @@ jobs:
             --jq '[.[] | select(.head.ref | startswith("chore/upstream-sync-")) | select(now - (.created_at | fromdateiso8601) > 129600)] | length')"
           [[ "$stale_sync" == "0" ]] || problems+=("$stale_sync upstream sync PR(s) open for over 36 hours")
 
+          # A sync that conflicts never opens a PR, so the stale PR check above cannot see it.
+          sync="$(gh api "repos/$FORK/actions/workflows/upstream-sync.yml/runs?per_page=1&status=completed" \
+            --jq '.workflow_runs[0] | "\(.conclusion) \(.html_url)"')"
+          [[ "${sync%% *}" != "failure" ]] || problems+=("latest upstream sync failed: ${sync#* }")
+
           release="$(gh api "repos/$FORK/releases?per_page=10" --jq '[.[] | select(.draft == false)] | first')"
           tag="$(jq -r .tag_name <<<"$release")"
           source_tag="$(jq -r '.body // ""' <<<"$release" | sed -n 's/^Source nightly: //p' | head -n1)"
@@ -63,10 +68,13 @@ jobs:
           grep -q '## Fork changes' <<<"$(jq -r '.body // ""' <<<"$release")" \
             || problems+=("release $tag notes lack a Fork changes section")
 
-          # Upstream ships roughly every 6 hours and the fork builds once a day, so a gap is normal; report it.
+          # Upstream ships roughly every 6 hours and the fork builds once a day, so a small gap is normal.
           latest_upstream="$(gh api 'repos/pingdotgg/t3code/releases?per_page=30' \
             --jq '[.[] | select(.tag_name | test("nightly"))] | sort_by(.published_at) | last | .tag_name')"
           summary "Newest upstream nightly: \`$latest_upstream\` (fork release is built from \`$source_tag\`)"
+          published() { gh api "repos/pingdotgg/t3code/releases/tags/$1" --jq '.published_at | fromdateiso8601'; }
+          behind=$(( $(published "$latest_upstream") - $(published "$source_tag") ))
+          (( behind <= 172800 )) || problems+=("fork release is $(( behind / 86400 )) days behind upstream ($source_tag vs $latest_upstream)")
 
           if (( ${#problems[@]} )); then
             summary ""
