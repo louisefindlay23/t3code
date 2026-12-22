@@ -16,7 +16,8 @@ Git remembers a conflict resolution once the sync PR is merged, so a drift is fi
 ## When it needs you
 
 A conflict or failing check in the sync wakes the fix-forward agent through the webhook (secret
-`NIGHTLY_FIX_WEBHOOK_URL`); the health workflow also reports a sync PR open for over 36 hours. The one conflict the
+`NIGHTLY_FIX_WEBHOOK_URL`). The health workflow also fails when the latest sync failed, a sync PR has been open for over
+36 hours, or the newest release is more than two days behind upstream, so a fix-forward run that never starts is still seen. The one conflict the
 sync resolves itself is `agentContextBudget.json`, which upstream and the fork both move: it takes upstream's file,
 re-measures it with `AgentContextBudget.test.ts` on the merged tree, and commits the merge. A conflict in any other
 file aborts the merge and wakes the agent. To do it by hand from a fresh `main`:
