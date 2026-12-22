@@ -1,17 +1,6 @@
 import { modelReconciliationHarness } from "../test/modelReconciliationHarness";
-import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
-import { createEnvironmentThreadShellAtoms } from "@t3tools/client-runtime/state/threads";
-import {
-  applyShellStreamEvent,
-  createEnvironmentSnapshotAtom,
-  EMPTY_SHELL_STATE,
-  type EnvironmentShellState,
-  type EnvironmentShellStatus,
-  type EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
-import { makeThreadProjectionFixture } from "./test-fixtures";
-import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { type EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import {
   scopedProjectKey,
   scopedThreadKey,

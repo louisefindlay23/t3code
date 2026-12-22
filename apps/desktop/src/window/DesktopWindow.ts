@@ -856,8 +856,6 @@ export const make = Effect.gen(function* () {
     if (environment.platform === "darwin") {
       window.setAutoHideCursor(false);
     }
-    let boundsPersistFiber: Fiber.Fiber<void, never> | undefined;
-    let pendingBoundsPersistFiber: Fiber.Fiber<void, never> | undefined;
     let boundsPersistenceEnabled = placement.persistBounds;
     const readPersistableState = makeWindowStateReader(window, null);
     // Read once now, so a window minimized before it ever moves still has a state to save.
