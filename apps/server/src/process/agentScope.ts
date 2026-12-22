@@ -40,13 +40,14 @@ const GiB = 1024 ** 3;
 
 /**
  * MemoryMax counts RAM only, so a runaway grows into swap until the host thrashes: the
- * swap cap sends it to the kill. MemoryHigh is off because it stalls every agent.
+ * swap cap sends it to the kill. MemoryHigh is off because it stalls every agent, so
+ * MemoryMax alone must kill before the host runs out: an 8 GiB NAS froze at 75%.
  */
 function agentSliceMemoryLimits(totalBytes: number) {
   return {
     high: "infinity",
     swapMax: 512 * 1024 ** 2,
-    max: Math.max(totalBytes - 4 * GiB, Math.floor(totalBytes * 0.75)),
+    max: Math.max(totalBytes - 6 * GiB, Math.floor(totalBytes * 0.4)),
   };
 }
 

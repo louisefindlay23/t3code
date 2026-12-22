@@ -16,7 +16,8 @@
 // Uncommitted and untracked files count. Affected packages come from
 // .github/scripts/ci-changes.cjs, the same mapping CI uses to gate its jobs.
 // The steps run side by side within a budget derived from the machine's cores
-// and available memory, and each prints its output when it finishes. A step
+// and available memory, and each prints its output when it finishes. Below 6 GiB
+// available, a whole-workspace check covers only the changed files. A step
 // running past the timeout is killed with its process group and reported as
 // TIMEOUT. A rerun on exactly the files of the last passing run prints that
 // run's summary.
@@ -48,8 +49,9 @@ const GiB = 1024 ** 3;
 
 // A typecheck or test step can take several cores and gigabytes of memory, so
 // allow one step per two cores and per 6 GiB of available memory.
+const STEP_BYTES = 6 * GiB;
 export const defaultConcurrency = (cores: number, availableBytes: number) =>
-  Math.max(1, Math.min(Math.floor(cores / 2), Math.floor(availableBytes / (6 * GiB))));
+  Math.max(1, Math.min(Math.floor(cores / 2), Math.floor(availableBytes / STEP_BYTES)));
 
 export type Outcome = "pass" | "FAIL" | "TIMEOUT";
 
@@ -347,13 +349,14 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   // macOS counts its file cache as used, so available memory there would
   // starve a large Mac. Elsewhere availableMemory() honors a cgroup limit.
   const platform = yield* HostProcess.Platform;
-  const concurrency = Option.getOrElse(
-    yield* override("concurrency", input.concurrency, "CHECK_CHANGED_CONCURRENCY"),
-    () =>
-      defaultConcurrency(
-        NodeOS.availableParallelism(),
-        platform === "darwin" ? NodeOS.totalmem() : process.availableMemory(),
-      ),
+  const availableBytes = platform === "darwin" ? NodeOS.totalmem() : process.availableMemory();
+  const chosenConcurrency = yield* override(
+    "concurrency",
+    input.concurrency,
+    "CHECK_CHANGED_CONCURRENCY",
+  );
+  const concurrency = Option.getOrElse(chosenConcurrency, () =>
+    defaultConcurrency(NodeOS.availableParallelism(), availableBytes),
   );
   const timeoutSeconds = Option.getOrElse(
     yield* override("timeout", input.timeout, "CHECK_CHANGED_TIMEOUT"),
@@ -627,8 +630,14 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   // The affected packages include dependents, so a change is checked against its callers too.
   // A change that affects every package checks the whole workspace, root files included.
   const affectedDirs = packages.filter((pkg) => affected.includes(pkg.name)).map((pkg) => pkg.dir);
-  const checkPaths =
-    affectedDirs.length === packages.length
+  const wholeWorkspace = affectedDirs.length === packages.length;
+  // The budget cannot go below one step, and the whole-workspace check has filled an 8 GiB
+  // host until it froze. An explicit concurrency runs it anyway.
+  const narrowed =
+    wholeWorkspace && Option.isNone(chosenConcurrency) && availableBytes < STEP_BYTES;
+  const checkPaths = narrowed
+    ? code
+    : wholeWorkspace
       ? []
       : [
           ...affectedDirs,
@@ -641,7 +650,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     ...(preResults.length === 0 && present.length > 0
       ? [command("format", ["fmt", "--check", "--no-error-on-unmatched-pattern", ...present])]
       : []),
-    ...(code.length > 0 || affected.length > 0
+    ...(code.length > 0 || (affected.length > 0 && !narrowed)
       ? [
           {
             // Lint rules, type errors and the Effect rules, which only this build of Oxlint has.
@@ -719,6 +728,13 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     summary.push(
       `  TIMEOUT: ran past ${timeoutSeconds}s and was killed; this is not a check failure. ` +
         "Raise --timeout or lower --concurrency.",
+    );
+  }
+  if (narrowed) {
+    summary.push(
+      `  check covered only the ${code.length} changed code files: the whole workspace needs ` +
+        `${STEP_BYTES / GiB} GiB and ${(availableBytes / GiB).toFixed(1)} GiB is available. ` +
+        "CI checks the rest; --concurrency 1 runs it here.",
     );
   }
   const ciOnly = Object.entries({

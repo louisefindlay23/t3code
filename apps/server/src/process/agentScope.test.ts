@@ -285,7 +285,7 @@ describe("AgentScope service", () => {
             .map((args) => args.slice(4));
         yield* launch;
         yield* launch;
-        expect(memoryLimits()).toEqual([limitsFor(12 * GiB)]);
+        expect(memoryLimits()).toEqual([limitsFor(10 * GiB)]);
 
         // A VM balloon or `pct set --memory` grows RAM while the server keeps running.
         memory.total = 22 * GiB;
@@ -295,8 +295,8 @@ describe("AgentScope service", () => {
         failingVerbs.delete("set-property");
         yield* launch;
         yield* launch;
-        const grown = limitsFor(18 * GiB);
-        expect(memoryLimits()).toEqual([limitsFor(12 * GiB), grown, grown, grown]);
+        const grown = limitsFor(16 * GiB);
+        expect(memoryLimits()).toEqual([limitsFor(10 * GiB), grown, grown, grown]);
       }),
     ),
   );
