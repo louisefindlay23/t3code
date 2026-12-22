@@ -27,7 +27,7 @@ const taskListsAtom = environmentAtomList("web-scheduled-task-notifications", (e
  * Returns the tasks that started failing and the keys to remember. A task is announced once per
  * run of failures, and the keys persist so one that failed while the app was closed still shows.
  */
-export function collectNewScheduledTaskFailures(
+function collectNewScheduledTaskFailures(
   notified: ReadonlyArray<string>,
   environmentId: EnvironmentId,
   tasks: ReadonlyArray<ScheduledTask>,
