@@ -25,6 +25,7 @@
     "continueThreadsAfterServerUpdate": { "value": true, "locked": true },
     "defaultAppearance": { "value": "", "locked": true },
     "defaultAppearanceSetAt": { "value": "", "locked": true },
+    "defaultAgentId": { "value": null, "locked": true },
     "defaultAutoPull": { "value": false, "locked": true },
     "defaultModelSelection": { "value": null, "locked": true },
     "defaultProjectScripts": { "value": [], "locked": true },
