@@ -450,6 +450,8 @@ describe("DirectEndpoints over T3 Connect", () => {
             ),
             Layer.succeed(HostProcess.Platform, "darwin"),
             Layer.succeed(HostProcess.NetworkInterfaces, () => INTERFACES),
+            // CI runners are cloud VMs, where the real probe would drop the LAN address.
+            Layer.succeed(DirectEndpoints.CloudMetadataProbe, Effect.succeed(false)),
             FileSystem.layerNoop({}),
             layerTailscaleUp,
             Layer.succeed(

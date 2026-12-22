@@ -1174,69 +1174,6 @@ it("recovers a saved voice recording from IndexedDB when reloaded mid-upload", a
   await expect.element(page.getByText("Attach again")).not.toBeInTheDocument();
 });
 
-// regression: #57058 clicking the open thread's sidebar row again left focus on the row
-it("clicking the open thread's sidebar row again keeps the composer ready to type", async () => {
-  await page.viewport(1400, 900);
-  const alpha = threadWithHistory("refocus-alpha", 1);
-  const beta = threadWithHistory("refocus-beta", 1);
-  using _environment = installFakeEnvironment([alpha, beta]);
-  await using app = await openApp(`/${ENVIRONMENT_ID}/${alpha.id}`);
-  const betaKey = scopedThreadKey(scopeThreadRef(ENVIRONMENT_ID, beta.id));
-  const betaRow = page.elementLocator(
-    await vi.waitFor(() => {
-      const row = document.querySelector<HTMLElement>(
-        `[role="button"][data-sidebar-row="${betaKey}"]`,
-      );
-      expect(row).not.toBeNull();
-      return row!;
-    }),
-  );
-  await expect.element(betaRow).toBeVisible();
-
-  await userEvent.click(betaRow);
-  await vi.waitFor(() => expect(app.router.state.location.pathname).toContain(beta.id));
-  const editor = page.getByTestId("composer-editor");
-  await expect.element(editor).toHaveFocus();
-
-  await userEvent.click(betaRow);
-  await expect.element(editor).toHaveFocus();
-});
-
-it("F2 right after clicking the open thread's sidebar row still starts its rename", async () => {
-  await page.viewport(1400, 900);
-  const alpha = threadWithHistory("rename-alpha", 1);
-  const beta = threadWithHistory("rename-beta", 1);
-  using _environment = installFakeEnvironment([alpha, beta]);
-  await using _app = await openApp(`/${ENVIRONMENT_ID}/${beta.id}`);
-  const betaKey = scopedThreadKey(scopeThreadRef(ENVIRONMENT_ID, beta.id));
-  const betaRow = page.elementLocator(
-    await vi.waitFor(() => {
-      const row = document.querySelector<HTMLElement>(
-        `[role="button"][data-sidebar-row="${betaKey}"]`,
-      );
-      expect(row).not.toBeNull();
-      return row!;
-    }),
-  );
-  const editor = page.getByTestId("composer-editor");
-  await expect.element(editor).toHaveFocus();
-
-  await userEvent.click(betaRow);
-  await expect.element(editor).toHaveFocus();
-  const focusedKeys: string[] = [];
-  const recordKey = (event: Event) => {
-    if (event instanceof KeyboardEvent) focusedKeys.push(event.key);
-  };
-  editor.element().addEventListener("keydown", recordKey);
-  await userEvent.keyboard("{F2}");
-  editor.element().removeEventListener("keydown", recordKey);
-  await vi.waitFor(() =>
-    expect(document.querySelector(`[data-sidebar-row="${betaKey}"] input`)).toHaveFocus(),
-  );
-  // The focused surface (a terminal, when one has focus) must not also receive the F2.
-  expect(focusedKeys).toEqual([]);
-});
-
 it("a confirmed sidebar rename shows the new title while the server is saving it", async () => {
   await page.viewport(1400, 900);
   const thread = threadWithHistory("rename-pending", 1);

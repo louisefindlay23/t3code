@@ -187,6 +187,14 @@ it("hides and restores an environment's threads and drafts from the project pick
     threadShell(local.id, 0),
     { ...threadShell(remote.id, 1), environmentId: remote.environmentId },
   ]);
+  // Rows of an environment that is not connected are hidden.
+  vi.mocked(useConnectedEnvironmentIds).mockReturnValue([
+    local.environmentId,
+    remote.environmentId,
+  ]);
+  stack.defer(() =>
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([EnvironmentId.make("local")]),
+  );
   stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
   stack.defer(() => vi.mocked(useProjects).mockRestore());
   stack.defer(() => vi.mocked(useQuietThreadShells).mockRestore());
