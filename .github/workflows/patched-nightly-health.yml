@@ -49,10 +49,16 @@ jobs:
             --jq '[.[] | select(.head.ref | startswith("chore/upstream-sync-")) | select(now - (.created_at | fromdateiso8601) > 129600)] | length')"
           [[ "$stale_sync" == "0" ]] || problems+=("$stale_sync upstream sync PR(s) open for over 36 hours")
 
-          # A sync that conflicts never opens a PR, so the stale PR check above cannot see it.
+          # A sync that conflicts never opens a PR, so the stale PR check above cannot see it. The run stays
+          # failed after someone fixes it, so a sync PR opened since then counts as picked up.
           sync="$(gh api "repos/$FORK/actions/workflows/upstream-sync.yml/runs?per_page=1&status=completed" \
-            --jq '.workflow_runs[0] | "\(.conclusion) \(.html_url)"')"
-          [[ "${sync%% *}" != "failure" ]] || problems+=("latest upstream sync failed: ${sync#* }")
+            --jq '.workflow_runs[0] | "\(.conclusion) \(.created_at) \(.html_url)"')"
+          read -r sync_result sync_at sync_url <<<"$sync"
+          if [[ "$sync_result" == "failure" ]]; then
+            picked_up="$(gh api "repos/$FORK/pulls?state=all&sort=created&direction=desc&per_page=50" \
+              | jq --arg at "$sync_at" '[.[] | select(.head.ref | startswith("chore/upstream-sync-")) | select(.created_at > $at and (.state == "open" or .merged_at != null))] | length')"
+            [[ "$picked_up" != "0" ]] || problems+=("latest upstream sync failed and nobody has picked it up: $sync_url")
+          fi
 
           release="$(gh api "repos/$FORK/releases?per_page=10" --jq '[.[] | select(.draft == false)] | first')"
           tag="$(jq -r .tag_name <<<"$release")"
@@ -69,12 +75,12 @@ jobs:
             || problems+=("release $tag notes lack a Fork changes section")
 
           # Upstream ships roughly every 6 hours and the fork builds once a day, so a small gap is normal.
-          latest_upstream="$(gh api 'repos/pingdotgg/t3code/releases?per_page=30' \
-            --jq '[.[] | select(.tag_name | test("nightly"))] | sort_by(.published_at) | last | .tag_name')"
+          upstream="$(gh api 'repos/pingdotgg/t3code/releases?per_page=30' \
+            --jq '[.[] | select(.tag_name | test("nightly")) | {tag: .tag_name, at: (.published_at | fromdateiso8601)}] | sort_by(.at)')"
+          latest_upstream="$(jq -r 'last.tag' <<<"$upstream")"
           summary "Newest upstream nightly: \`$latest_upstream\` (fork release is built from \`$source_tag\`)"
-          published() { gh api "repos/pingdotgg/t3code/releases/tags/$1" --jq '.published_at | fromdateiso8601'; }
-          behind=$(( $(published "$latest_upstream") - $(published "$source_tag") ))
-          (( behind <= 172800 )) || problems+=("fork release is $(( behind / 86400 )) days behind upstream ($source_tag vs $latest_upstream)")
+          jq -e --arg tag "$source_tag" 'last.at as $newest | any(.[]; .tag == $tag and $newest - .at <= 172800)' <<<"$upstream" >/dev/null \
+            || problems+=("fork release is not built from an upstream nightly of the last two days (built from ${source_tag:-unknown}, newest is $latest_upstream)")
 
           if (( ${#problems[@]} )); then
             summary ""
