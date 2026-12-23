@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { AsyncResult, type AtomRegistry } from "effect/reactivity";
 import { getMessages, msg } from "gt-react";
 
-import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
+import { getClientSettings } from "../hooks/useSettings";
 import { getLocalStorageItem, writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { environmentAtomList, environmentIdsKey } from "../state/environmentAtomList";
 import { environmentSummaries } from "../state/presentation";
@@ -45,40 +45,37 @@ function collectNewScheduledTaskFailures(
   return { failures, keys: [...keys] };
 }
 
-/** Announces scheduled tasks that fail, which otherwise only show on the Scheduled Tasks page. */
+/**
+ * Announces scheduled tasks that fail, which otherwise only show on the Scheduled Tasks page. The
+ * toast always shows, because the notification settings are about threads and start switched off.
+ */
 export function startScheduledTaskNotifications(
   registry: AtomRegistry.AtomRegistry,
   router: AnyRouter,
 ): () => void {
   const announce = async (environmentId: EnvironmentId, task: ScheduledTask) => {
     const m = await getMessages();
-    const { notificationMode, inAppNotificationsEnabled } = getClientSettings();
+    const { notificationMode } = getClientSettings();
     const title = m(msg("Scheduled task failed"));
     const body = task.lastRunError ? `${task.title}: ${task.lastRunError}` : task.title;
-    const open = () =>
+    const open = () => {
+      toastManager.close(toastId);
       void router.navigate({
         to: "/settings/scheduled-tasks",
         search: { environmentId, taskId: task.id },
       });
+    };
+    const toastId = toastManager.add({
+      type: "error",
+      title,
+      description: body,
+      timeout: 0,
+      actionProps: { children: m(msg("View Task")), onClick: open },
+    });
     if (hasNotificationSound(notificationMode)) {
       void playNotificationSound("input", () =>
         hasNotificationSound(getClientSettings().notificationMode),
       );
-    }
-    if (inAppNotificationsEnabled) {
-      const toastId = toastManager.add({
-        type: "error",
-        title,
-        description: body,
-        timeout: 0,
-        actionProps: {
-          children: m(msg("View Task")),
-          onClick: () => {
-            toastManager.close(toastId);
-            open();
-          },
-        },
-      });
     }
     if (
       !hasDesktopNotifications(notificationMode) ||
@@ -102,11 +99,7 @@ export function startScheduledTaskNotifications(
 
   let listsKey = "";
   let stopLists = () => {};
-  const sync = () => {
-    const { notificationMode, inAppNotificationsEnabled } = getClientSettings();
-    // Sound alone says nothing about what failed, so it waits for a way to show it.
-    const enabled = inAppNotificationsEnabled || hasDesktopNotifications(notificationMode);
-    const environmentIds = enabled ? registry.get(environmentSummaries.environmentIdsAtom) : [];
+  const watch = (environmentIds: ReadonlyArray<EnvironmentId>) => {
     const key = environmentIdsKey(environmentIds);
     if (key === listsKey) return;
     listsKey = key;
@@ -134,14 +127,12 @@ export function startScheduledTaskNotifications(
     );
   };
 
-  const unsubscribeSettings = subscribeClientSettings(sync);
   const unsubscribeEnvironmentIds = registry.subscribe(
     environmentSummaries.environmentIdsAtom,
-    sync,
+    watch,
+    { immediate: true },
   );
-  sync();
   return () => {
-    unsubscribeSettings();
     unsubscribeEnvironmentIds();
     stopLists();
   };
