@@ -367,7 +367,7 @@ describe("composerDraftStore across windows", () => {
     }
   });
 
-  it("saves a sent draft's clear at once, before other windows react to the send", () => {
+  it("saves a sent draft's clear at once, before other windows react to the send", async () => {
     vi.useFakeTimers();
     try {
       const threadV = thread("thread-v");
@@ -379,6 +379,20 @@ describe("composerDraftStore across windows", () => {
       store.clearComposerContent(threadV);
 
       expect(readSave().state.draftsByThreadKey[keyV]?.prompt ?? "").toBe("");
+
+      // A message still being sent stays saved for a reload. Once it leaves, its clear is the newer
+      // copy, so neither a reload nor another window brings the sent text back as a draft.
+      store.setPrompt(threadV, "still being sent");
+      flushSaves();
+      const typed = readSave().state.changedAt![`thread:${keyV}`]!;
+      const message = Promise.withResolvers<void>();
+      store.clearComposerContent(threadV, { keepSavedUntil: message.promise });
+      expect(readSave().state.draftsByThreadKey[keyV]?.prompt).toBe("still being sent");
+      message.resolve();
+      await message.promise;
+      const sent = readSave().state;
+      expect(sent.draftsByThreadKey[keyV]).toBeUndefined();
+      expect(sent.changedAt![`thread:${keyV}`]!.at).toBeGreaterThan(typed.at);
 
       // A full storage quota must not throw into the send that cleared the draft.
       store.setPrompt(threadV, "sent while storage is full");

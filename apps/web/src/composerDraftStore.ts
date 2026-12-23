@@ -4794,20 +4794,25 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               }),
             };
           });
-          const release = () =>
+          // Once a message leaves, other windows must drop its text before the server's reply makes
+          // them rewrite their copy (thread promotion, model cleanup) as a newer edit.
+          const saveNow = () => {
+            try {
+              composerDebouncedStorage.flush();
+            } catch {
+              // A full quota must not fail the send; the cleared draft stays in memory.
+            }
+          };
+          const release = () => {
             set((state) => {
               if (state.sendingDraftsByThreadKey[threadKey] !== current) return state;
               const { [threadKey]: _released, ...rest } = state.sendingDraftsByThreadKey;
               return { sendingDraftsByThreadKey: rest };
             });
+            saveNow();
+          };
           options?.keepSavedUntil?.then(release, release);
-          // Sends clear the draft. Other windows must drop the sent text before the server's reply
-          // makes them rewrite their copy (thread promotion, model cleanup) as a newer edit.
-          try {
-            composerDebouncedStorage.flush();
-          } catch {
-            // A full quota must not fail the send; the cleared draft stays in memory.
-          }
+          saveNow();
         },
         clearComposerPromptAndImages: (threadRef) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
@@ -4992,7 +4997,7 @@ export function takeOverComposerModelPick(
  */
 let applyingFollowUpComposerChange = false;
 
-/** Edits reach other windows within a save debounce, and a send's clear at once. */
+/** Edits reach other windows within a save debounce, and a send's clear once its message leaves. */
 const FOLLOW_UP_REVISION_LAG_MS = 60_000;
 
 /**
@@ -5141,13 +5146,15 @@ function takeComposerSave(state: ComposerDraftStoreState): PersistedComposerDraf
   const savedRevisions = saved?.changedAt ?? {};
   const localIsNewer = (key: string) => isNewerRevision(localRevisions[key], savedRevisions[key]);
   const keepLocal = <Value>(value: Value) => value;
-  // While only the uploading message is saved, its clear stays pending for what replaces it.
+  // Threads whose saved copy is only a message still being sent, kept in case this window reloads.
+  const sendingKeys = new Set(
+    Object.keys(state.sendingDraftsByThreadKey)
+      .filter((key) => !composerDraftHasUserContent(state.draftsByThreadKey[key]))
+      .map(REVISION_KEY.thread),
+  );
+  // Until the message leaves, its clear stays pending for what replaces it.
   const cleared = new Set(
-    [...clearedDraftKeys].filter(
-      (key) =>
-        state.sendingDraftsByThreadKey[key] === undefined ||
-        composerDraftHasUserContent(state.draftsByThreadKey[key]),
-    ),
+    [...clearedDraftKeys].filter((key) => !sendingKeys.has(REVISION_KEY.thread(key))),
   );
   pendingClearedKeys = cleared;
   const document =
@@ -5192,6 +5199,9 @@ function takeComposerSave(state: ComposerDraftStoreState): PersistedComposerDraf
         };
   const changedAt: Record<string, ComposerRevision> = { ...savedRevisions };
   for (const [key, revision] of Object.entries(localRevisions)) {
+    // This revision belongs to the unsaved clear. Saved beside the message, it would make the clear
+    // look saved too, and the sent message would come back as a draft.
+    if (sendingKeys.has(key)) continue;
     if (isNewerRevision(revision, changedAt[key])) changedAt[key] = revision;
   }
   const forgetBefore = Date.now() - DELETED_REVISION_TTL_MS;
