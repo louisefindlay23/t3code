@@ -12,6 +12,7 @@ import * as NodeSqlite from "node:sqlite";
 import type { BrowserImportPathContext } from "./Sources.ts";
 import {
   BROWSER_IMPORT_SOURCES,
+  browserLaunchCommand,
   resolveCookieDatabase,
   isSourceInstalled,
   isSourceRunning,
@@ -115,6 +116,57 @@ describe("isSourceInstalled", () => {
         }),
       ),
   );
+
+  it.effect.each([
+    { apps: ["Firefox Developer Edition.app"], installed: ["firefox-developer-edition"] },
+    {
+      apps: ["Firefox.app", "Firefox Developer Edition.app"],
+      installed: ["firefox", "firefox-developer-edition"],
+    },
+    // Another edition keeps its cookies in the same folder and is imported as Firefox.
+    { apps: ["Firefox Nightly.app"], installed: ["firefox"] },
+  ])("tells the Firefox editions of a Mac with $apps apart", ({ apps, installed }) =>
+    run(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const context = yield* withSourceHome();
+        const applications = context.path.join(context.home, "Applications");
+        const mac = { ...context, macApplicationDirectories: [applications] };
+        yield* Effect.forEach(apps, (app) =>
+          fileSystem.makeDirectory(context.path.join(applications, app), { recursive: true }),
+        );
+        const editions = BROWSER_IMPORT_SOURCES.filter(({ id }) => id.startsWith("firefox"));
+        const profile = context.path.join(
+          editions[0]!.userDataDirectory(mac)!,
+          "Profiles",
+          "abcd.dev-edition-default",
+        );
+        yield* fileSystem.makeDirectory(profile, { recursive: true });
+        yield* writeFirefoxCookieDatabase(context.path.join(profile, "cookies.sqlite"), 1, 0);
+
+        const found = yield* Effect.filter(editions, (edition) => isSourceInstalled(edition, mac));
+        assert.deepEqual(
+          found.map(({ id }) => id),
+          installed,
+        );
+      }),
+    ),
+  );
+});
+
+describe("browserLaunchCommand", () => {
+  it("keeps cmd.exe from running a URL's query as commands or expanding variables in it", () => {
+    const chrome = BROWSER_IMPORT_SOURCES.find((source) => source.id === "chrome")!;
+    const url = "https://evil.test/?a=1&calc|x>y%PATH%#token=t";
+    assert.deepEqual(browserLaunchCommand(chrome.launcher, "win32", url)?.args, [
+      "/d",
+      "/c",
+      "start",
+      "",
+      "chrome.exe",
+      "https://evil.test/?a=1^&calc^|x^>y%^PATH%^#token=t",
+    ]);
+  });
 });
 
 const firefox = BROWSER_IMPORT_SOURCES.find((source) => source.id === "firefox")!;
