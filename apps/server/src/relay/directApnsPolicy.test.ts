@@ -2,7 +2,7 @@ import { agentActivityContentForStates } from "@t3tools/shared/agentActivityAggr
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 import type { AgentAwarenessState } from "@t3tools/shared/agentAwareness";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import {
   alertForTransition,

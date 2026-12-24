@@ -9,12 +9,13 @@ import {
   AgentDefinition,
   type AgentId,
   type AgentSummary,
+} from "@t3tools/contracts/agentDefinition";
+import {
   DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
-  isProviderAvailable,
-  type ModelSelection,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

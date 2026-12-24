@@ -2,7 +2,7 @@
 // agentActivityPayloads.ts. The relay decides on aggregates it receives from
 // every environment; this server only sees its own threads, so the decision is
 // per thread phase transition instead.
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   MAX_TEXT_LENGTH,
   sanitizeDeepLink,
