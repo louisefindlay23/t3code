@@ -59,6 +59,7 @@ import {
   protectedTabIds,
 } from "./PagePolicy.ts";
 import { HUD_HAND_BACK, HUD_TAKE_BACK, type HudCommand, pageHud } from "./pageHud.ts";
+import { pageSecrets, type SecretsCommand } from "./pageSecrets.ts";
 import {
   type BrowserTab,
   call,
@@ -385,6 +386,44 @@ export const layer = Layer.effect(
       }).pipe(Effect.forkIn(scope, { startImmediately: true }));
     });
 
+    /** Whether it ran in each of the page's frames, as they are now, and each answered yes. */
+    const secrets = (browserTabId: number, command: SecretsCommand) =>
+      call("scripting.executeScript", () =>
+        api.scripting.executeScript({
+          target: { tabId: browserTabId, allFrames: true },
+          world: "ISOLATED",
+          injectImmediately: true,
+          func: pageSecrets as (...args: Array<never>) => unknown,
+          args: [command],
+        }),
+      ).pipe(
+        Effect.map((frames) => frames.length > 0 && frames.every(({ result }) => result === true)),
+        Effect.orElseSucceed(() => false),
+        // A frame that hangs would hold up what the rest of the page can answer.
+        Effect.timeoutOrElse({ duration: "2 seconds", orElse: () => Effect.succeed(false) }),
+      );
+
+    /** For what needs no answer: nothing waits for a slow frame to give one. */
+    const tellSecrets = (browserTabId: number, command: SecretsCommand) =>
+      secrets(browserTabId, command).pipe(Effect.forkIn(scope, { startImmediately: true }));
+
+    /**
+     * Looks at the page with its passwords covered. `covered` says whether all of them were for
+     * the whole of it: if not, a picture taken meanwhile may show one. A page that changed during
+     * the look, as one that was still loading, gets a second.
+     */
+    const withSecretsCovered = <A, E>(browserTabId: number, look: Effect.Effect<A, E>) =>
+      Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          const outcome = yield* Effect.exit(
+            restore(Effect.all([secrets(browserTabId, "cover"), look])),
+          );
+          const kept = yield* secrets(browserTabId, "uncover");
+          const [covered, seen] = yield* outcome;
+          return { seen, covered: covered && kept, changed: covered && !kept };
+        }),
+      ).pipe(Effect.repeat({ times: 1, while: ({ changed }) => changed }));
+
     /** Runs with the badge out of the picture and of the pointer's way: no agent meets it. */
     const unseen = <A, E>(browserTabId: number, effect: Effect.Effect<A, E>) =>
       hud(browserTabId, { kind: "hide", hidden: true }).pipe(
@@ -475,7 +514,13 @@ export const layer = Layer.effect(
     // records are of this run of the browser only, so an id that exists is still that tab.
     yield* Effect.forEach(
       (yield* state.get).tabs,
-      (tab) => browserTab(tab).pipe(Effect.andThen(drawHud(tab.tabId)), Effect.ignore),
+      (tab) =>
+        browserTab(tab).pipe(
+          Effect.andThen(drawHud(tab.tabId)),
+          // The worker may have been stopped while an agent looked, with passwords left covered.
+          Effect.andThen(tellSecrets(tab.browserTabId, "uncover")),
+          Effect.ignore,
+        ),
       { discard: true },
     );
     // The rules outlive the worker and its listeners do not, so the tabs they name are
@@ -516,11 +561,13 @@ export const layer = Layer.effect(
                     ...(tab.favIconUrl === undefined ? {} : { favicon: tab.favIconUrl }),
                   },
             ).pipe(
-              // Each page the tab loads starts without the badge.
+              // Each page the tab loads starts without the badge, and unwatched.
               Effect.andThen(change.status === "complete" ? state.get : Effect.succeed(null)),
               Effect.flatMap((current) => {
                 const loaded = current?.tabs.find((known) => known.browserTabId === browserTabId);
-                return loaded === undefined ? Effect.void : drawHud(loaded.tabId);
+                return loaded === undefined
+                  ? Effect.void
+                  : Effect.andThen(tellSecrets(browserTabId, "watch"), drawHud(loaded.tabId));
               }),
             ),
       ),
@@ -944,6 +991,7 @@ export const layer = Layer.effect(
     // Untraced: the last step of letting a tab go, under its caller's span.
     const release = Effect.fnUntraced(function* (tab: AgentTab) {
       yield* forget(tab.tabId, TAKEN_BACK);
+      yield* tellSecrets(tab.browserTabId, "leave");
       yield* hud(tab.browserTabId, { kind: "remove" });
     });
 
@@ -1007,6 +1055,10 @@ export const layer = Layer.effect(
         if (known?.handoff === undefined) yield* focusTab(tab.tabId);
         resumed = yield* Deferred.await(waiting).pipe(
           Effect.as(true),
+          // The form they sign in with may come late, or in a frame of its own.
+          Effect.raceFirst(
+            Effect.forever(Effect.delay(secrets(tab.browserTabId, "watch"), "1 second")),
+          ),
           Effect.timeoutOrElse({
             duration: Math.max(1_000, timeoutMs - ANSWER_MARGIN_MS),
             orElse: () => Effect.succeed(false),
@@ -1068,6 +1120,7 @@ export const layer = Layer.effect(
           ? now
           : { ...now, tabs: [...now.tabs, handed] },
       );
+      yield* tellSecrets(browserTabId, "watch");
       yield* drawHud(tabId);
     });
 
@@ -1132,9 +1185,23 @@ export const layer = Layer.effect(
       switch (request.operation) {
         case "snapshot": {
           const input = yield* inputs.snapshot(request.input);
-          const read = yield* engine.run(page, { kind: "snapshot" });
           const wantsPixels = input.pixelsRequired !== false || input.fullScreenshot === true;
-          const size = { width: read.width, height: read.height };
+          const { seen, covered } = yield* withSecretsCovered(
+            browserTabId,
+            Effect.gen(function* () {
+              const read = yield* engine.run(page, { kind: "snapshot" });
+              const size = { width: read.width, height: read.height };
+              // A capture that cannot be taken, as in a browser that captures only what its
+              // window shows, leaves the picture out; what was read of the page still answers.
+              const screenshot = wantsPixels
+                ? yield* unseen(browserTabId, engine.screenshot(page, read)).pipe(
+                    Effect.orElseSucceed(() => size),
+                  )
+                : size;
+              return { read, size, screenshot };
+            }),
+          );
+          const { read, size, screenshot } = seen;
           const live = yield* browserTab(tab);
           return {
             result: {
@@ -1146,13 +1213,7 @@ export const layer = Layer.effect(
               consoleEntries: [],
               networkEntries: [],
               actionTimeline: [],
-              // A capture that cannot be taken, as in a browser that captures only what its
-              // window shows, leaves the picture out; what was read of the page still answers.
-              screenshot: wantsPixels
-                ? yield* unseen(browserTabId, engine.screenshot(page, read)).pipe(
-                    Effect.orElseSucceed((): { width: number; height: number } => size),
-                  )
-                : size,
+              screenshot: covered ? screenshot : size,
             },
           };
         }

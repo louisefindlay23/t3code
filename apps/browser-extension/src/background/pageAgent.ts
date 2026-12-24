@@ -213,12 +213,17 @@ export function pageAgent(command: PageCommand, origin: string): PageResult {
     return clean((element as HTMLElement).innerText ?? element.textContent, 140);
   };
 
+  /** `pageSecrets` marks a password field, which a page that shows it turns into one of text. */
+  const isSecret = (element: Element): element is HTMLInputElement =>
+    element instanceof HTMLInputElement &&
+    (element.type === "password" ||
+      element.hasAttribute("data-t3-agent-secret") ||
+      // Firefox reports no `autocomplete` for a hint it does not know, such as one-time-code.
+      /password|one-time-code|cc-(number|csc)/i.test(element.getAttribute("autocomplete") ?? ""));
+
   const valueOf = (element: Element): string => {
+    if (isSecret(element)) return element.value === "" ? "" : "(hidden)";
     if (element instanceof HTMLInputElement) {
-      // A page that offers to show the password turns its field into one of plain text. Firefox
-      // reports no `autocomplete` for a hint it does not know, such as one-time-code.
-      const hint = element.getAttribute("autocomplete") ?? "";
-      if (element.type === "password" || /password|one-time-code/i.test(hint)) return "";
       if (element.type === "checkbox" || element.type === "radio") {
         return element.checked ? "checked" : "unchecked";
       }
@@ -343,6 +348,18 @@ export function pageAgent(command: PageCommand, origin: string): PageResult {
       return match ?? fail("not-found", `No element shows the text ${JSON.stringify(wanted)}.`);
     }
     const css = target.selector?.trim() ?? locator?.replace(/^css\s*=\s*/, "") ?? "";
+    // React copies what is typed to the field's `value` attribute, where a selector could guess
+    // it a letter at a time. An escape spells the attribute's name some other way.
+    if (
+      css.includes("[") &&
+      /value|\\/i.test(css) &&
+      descendants(document).some((element) => isSecret(element) && element.value !== "")
+    ) {
+      return fail(
+        "invalid-selector",
+        "A selector cannot test a value while the page holds a password.",
+      );
+    }
     try {
       return (
         document.querySelector(css) ??

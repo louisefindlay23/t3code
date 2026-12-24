@@ -2,7 +2,7 @@
 
 Agents can open pages in a browser you already use, instead of the [built-in browser](./browser.md). The page loads with that browser's sign-ins and extensions in a tab you can see. Chrome and other Chromium browsers (Edge, Brave, Arc), Firefox (Developer Edition and Zen included), and Safari are supported through the T3 Code extension.
 
-Agent tabs are tabs the agent opened, and tabs you [hand over](#hand-one-of-your-tabs-to-an-agent). It cannot see or touch your other tabs. It reads a page and uses it by clicking and typing, but cannot run scripts of its own there. What is in a password or one-time code field is left out of the text it reads. Its screenshots show the page as you would see it, so a password you have chosen to show is in them.
+Agent tabs are tabs the agent opened, and tabs you [hand over](#hand-one-of-your-tabs-to-an-agent). It cannot see or touch your other tabs. It reads a page and uses it by clicking and typing, but cannot run scripts of its own there. What is in a password, one-time code or card number field is left out of the text it reads and appears as dots in its screenshots, even if you have chosen to show it. It can still read a secret that a page writes out as ordinary text, such as a recovery code.
 
 ## Install the extension
 

@@ -31,11 +31,14 @@ import { networkResourceTypes, privateNetworkRules } from "./PagePolicy.ts";
 import * as Storage from "./Storage.ts";
 import type { PageCommand } from "./pageAgent.ts";
 import type { HudCommand } from "./pageHud.ts";
+import type { SecretsCommand } from "./pageSecrets.ts";
 import { type MessageSender, PageMessages, WebExtension } from "./WebExtension.ts";
 
 const SERVER = "http://127.0.0.1:3773";
 const PAIRING_LINK = `${SERVER}/pair#token=pair-secret`;
 const EXTENSION_ID = "fake-extension-id";
+const ONE_PIXEL =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 type ClientMessage = ExternalBrowserWsClientMessage;
 type ServerMessage = typeof ExternalBrowserWsServerMessage.Encoded;
@@ -202,9 +205,10 @@ const makeFakeBrowser = () => {
         readonly target: { readonly tabId: number };
         readonly args: ReadonlyArray<unknown>;
       }) => {
-        // The badge is the only injection that takes arguments; page probes are not drawn.
-        if (injection.args[0] !== undefined) {
-          hud.push({ tabId: injection.target.tabId, command: injection.args[0] as HudCommand });
+        // The badge takes its command as an object. Nothing else that is injected here does.
+        const [command] = injection.args;
+        if (typeof command === "object") {
+          hud.push({ tabId: injection.target.tabId, command: command as HudCommand });
         }
         return Promise.resolve([]);
       },
@@ -356,7 +360,7 @@ const request = (
   socket: FakeWebSocket,
   fields: {
     readonly threadId: string;
-    readonly operation: "open" | "navigate" | "close" | "handoff" | "type";
+    readonly operation: "open" | "navigate" | "close" | "handoff" | "type" | "snapshot";
     readonly input: unknown;
     readonly tabId?: string;
   },
@@ -812,6 +816,64 @@ it.effect("a form an agent fills with calls sent together gets each text in its 
       assert.isTrue(typed.ok, JSON.stringify(typed.error));
     }
     assert.deepStrictEqual(fields, form);
+  }),
+);
+
+it.effect("a snapshot keeps its picture only if every frame had its passwords covered", () =>
+  Effect.gen(function* () {
+    const { api, ...browser } = makeFakeBrowser();
+    const { debugger: _debugger, ...scripted } = api;
+    const steps: Array<string> = [];
+    const answers: Record<string, ReadonlyArray<boolean | undefined>> = {};
+    const worker = yield* startWorkerIn({
+      ...browser,
+      api: {
+        ...scripted,
+        tabs: {
+          ...scripted.tabs,
+          captureTab: async () => {
+            steps.push("picture");
+            return `data:image/png;base64,${ONE_PIXEL}`;
+          },
+        },
+        scripting: {
+          executeScript: async ({ args }: { readonly args: ReadonlyArray<unknown> }) => {
+            const command = args[0] as PageCommand | SecretsCommand | undefined;
+            if (command === "cover" || command === "uncover") {
+              steps.push(command);
+              return (answers[command] ?? [true, true]).map((result) => ({ result }));
+            }
+            if (typeof command !== "object" || command.kind !== "snapshot") return [];
+            steps.push("text");
+            const read = { url: "", title: "", width: 1, height: 1, devicePixelRatio: 1 };
+            return [{ result: { ok: true, ...read, visibleText: "Sign in" } }];
+          },
+        },
+      } as unknown as typeof api,
+    });
+    const { socket } = yield* pairAndConnect(worker);
+    const tabId = yield* openTab(socket, "thread-a", "https://example.com/");
+    const look = Effect.gen(function* () {
+      const looked = yield* responseTo(
+        socket,
+        request(socket, { threadId: "thread-a", tabId, operation: "snapshot", input: {} }),
+      );
+      const { visibleText, screenshot } = looked.result as {
+        readonly visibleText: string;
+        readonly screenshot: { readonly data?: string };
+      };
+      assert.strictEqual(visibleText, "Sign in");
+      return screenshot.data;
+    });
+
+    assert.strictEqual(yield* look, ONE_PIXEL);
+    assert.deepStrictEqual(steps, ["cover", "text", "picture", "uncover"]);
+    // A frame the cover did not reach, and one that showed a password before the look was over.
+    answers.cover = [true, undefined];
+    assert.isUndefined(yield* look);
+    answers.cover = [true, true];
+    answers.uncover = [true, false];
+    assert.isUndefined(yield* look);
   }),
 );
 

@@ -80,7 +80,7 @@ export interface WebExtensionApi {
   };
   readonly scripting: {
     executeScript(injection: {
-      target: { tabId: number };
+      target: { tabId: number; allFrames?: boolean };
       func: (...args: Array<never>) => unknown;
       args: ReadonlyArray<unknown>;
       world?: "MAIN" | "ISOLATED";

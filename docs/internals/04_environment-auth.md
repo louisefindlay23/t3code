@@ -188,8 +188,11 @@ model.
   environment's machine says nothing about the user's own sessions. The environment relays that
   answer, so the question holds back an agent, not a dishonest environment: a paired one is trusted
   with every public site, and pairing is the decision that grants it. No agent script ever runs
-  there: `preview_evaluate` could read a password that was just filled in. Pairing from an open tab
-  believes the hosted app, or a page that offers its own origin, and nothing else.
+  there: `preview_evaluate` could read a password that was just filled in. What the page's password,
+  one-time code and card fields hold stays out of a snapshot too, even once the page shows it, and
+  a snapshot goes without its picture unless every frame confirms that they were covered throughout
+  ([`pageSecrets.ts`](../../apps/browser-extension/src/background/pageSecrets.ts)). Pairing from an
+  open tab believes the hosted app, or a page that offers its own origin, and nothing else.
 - **Keeping an agent tab off the local network has two halves, and the second is after the
   fact.** Request rules block by the URL's text before anything is sent. A public name that
   resolves to a private address passes them, and no WebExtension API can refuse a request by the
