@@ -13000,7 +13000,6 @@
   "5cd45b9450dc3f03": "O navegador usado por esta conversa está offline.",
   "c288db0326a57bfd": ["O agente quer abrir", " ", { "t": "code", "i": 1, "c": { "i": 2, "v": "v" } }, " ", "em ", { "i": 3, "v": "v" }, "."],
   "990bf87c57dceaf0": ["Aguardando você em ", ["browser"], ": ", ["reason"]],
-  "682120668092bfe6": "Extensão do navegador",
   "63c413a1d389645f": "A API da área de transferência não está disponível ao copiar o link de pareamento.",
   "1aa131cb2d227297": "Não foi possível copiar o link de pareamento para a área de transferência.",
   "53c4604934687984": "Clique no ícone do T3 Code na barra de ferramentas do navegador e pareie-o com este ambiente.",

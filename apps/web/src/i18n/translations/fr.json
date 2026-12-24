@@ -13099,7 +13099,6 @@
   "5cd45b9450dc3f03": "Le navigateur utilisé par ce fil est hors ligne.",
   "c288db0326a57bfd": ["L'agent veut ouvrir", " ", { "t": "code", "i": 1, "c": { "i": 2, "v": "v" } }, " ", "dans ", { "i": 3, "v": "v" }, "."],
   "990bf87c57dceaf0": ["En attente de vous dans ", ["browser"], " : ", ["reason"]],
-  "682120668092bfe6": "Extension de navigateur",
   "63c413a1d389645f": "L'API du presse-papiers est indisponible lors de la copie du lien d'appairage.",
   "1aa131cb2d227297": "Impossible de copier le lien d'appairage dans le presse-papiers.",
   "53c4604934687984": "Cliquez sur l'icône T3 Code dans la barre d'outils du navigateur et appairez-la avec cet environnement.",

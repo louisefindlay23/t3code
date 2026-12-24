@@ -12780,7 +12780,6 @@
   "5cd45b9450dc3f03": "Webbläsaren som den här tråden använder är offline.",
   "c288db0326a57bfd": ["Agenten vill öppna", " ", { "t": "code", "i": 1, "c": { "i": 2, "v": "v" } }, " ", "i ", { "i": 3, "v": "v" }, "."],
   "990bf87c57dceaf0": ["Väntar på dig i ", ["browser"], ": ", ["reason"]],
-  "682120668092bfe6": "Webbläsartillägg",
   "63c413a1d389645f": "Urklipps-API:et är inte tillgängligt när parkopplingslänken kopieras.",
   "1aa131cb2d227297": "Det gick inte att kopiera parkopplingslänken till urklipp.",
   "53c4604934687984": "Klicka på T3 Code-ikonen i webbläsarens verktygsfält och parkoppla den med den här miljön.",

@@ -13040,7 +13040,6 @@
   "5cd45b9450dc3f03": "El navegador que usa este hilo está desconectado.",
   "c288db0326a57bfd": ["El agente quiere abrir", " ", { "t": "code", "i": 1, "c": { "i": 2, "v": "v" } }, " ", "en ", { "i": 3, "v": "v" }, "."],
   "990bf87c57dceaf0": ["Esperándote en ", ["browser"], ": ", ["reason"]],
-  "682120668092bfe6": "Extensión del navegador",
   "63c413a1d389645f": "La API del portapapeles no está disponible al copiar el enlace de emparejamiento.",
   "1aa131cb2d227297": "No se pudo copiar el enlace de emparejamiento al portapapeles.",
   "53c4604934687984": "Haz clic en el icono de T3 Code en la barra de herramientas del navegador y emparéjalo con este entorno.",

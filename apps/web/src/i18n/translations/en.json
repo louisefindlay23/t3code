@@ -12506,7 +12506,6 @@
   "5cd45b9450dc3f03": "The browser this thread uses is offline.",
   "c288db0326a57bfd": ["The agent wants to open", " ", { "t": "code", "i": 1, "c": { "i": 2, "v": "v" } }, " ", "in ", { "i": 3, "v": "v" }, "."],
   "990bf87c57dceaf0": ["Waiting for you in ", ["browser"], ": ", ["reason"]],
-  "682120668092bfe6": "Browser extension",
   "63c413a1d389645f": "Clipboard API is unavailable while copying the pairing link.",
   "1aa131cb2d227297": "Failed to copy the pairing link to the clipboard.",
   "53c4604934687984": "Click the T3 Code icon in the browser's toolbar and pair it with this environment.",
