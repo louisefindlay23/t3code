@@ -5,7 +5,8 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { AuthOrchestrationOperateScope, ProjectId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import * as Haptics from "expo-haptics";
 import { getMessages, msg } from "gt-react-native";
 

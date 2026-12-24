@@ -1,4 +1,5 @@
-import type { EnvironmentId, ProjectCloneSnapshot, ProjectId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectCloneSnapshot } from "@t3tools/contracts/projectClone";
 
 import { rootNavigationRef } from "../../lib/rootNavigation";
 import { appAtomRegistry } from "../../state/atom-registry";

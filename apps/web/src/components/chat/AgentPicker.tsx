@@ -1,7 +1,7 @@
 // oxlint-disable t3code/no-untranslated-copy -- fork-only custom-agent copy is English only
 import { memo } from "react";
 import { BotIcon, ChevronDownIcon } from "lucide-react";
-import type { AgentId, AgentSummary } from "@t3tools/contracts";
+import type { AgentId, AgentSummary } from "@t3tools/contracts/agentDefinition";
 
 import { cn } from "~/lib/utils";
 import { Badge } from "../ui/badge";

@@ -1,4 +1,4 @@
-import { UsageProviderKind } from "@t3tools/contracts";
+import { UsageProviderKind } from "@t3tools/contracts/usage";
 import * as Schema from "effect/Schema";
 
 type Hidden = ReadonlySet<UsageProviderKind>;

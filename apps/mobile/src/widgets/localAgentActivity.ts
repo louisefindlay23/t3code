@@ -2,7 +2,7 @@ import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections
 import { agentActivityContentForStates } from "@t3tools/shared/agentActivityAggregate";
 import { projectThreadAwarenessV2 } from "@t3tools/shared/agentAwareness";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../connection/catalog";
 import { environmentShell } from "../state/shell";

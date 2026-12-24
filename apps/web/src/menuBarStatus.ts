@@ -4,10 +4,10 @@ import {
   resolveThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
-import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import { collectLimitAccounts, collectLimitPools } from "@t3tools/shared/usageLimits";
 import type { AnyRouter } from "@tanstack/react-router";
-import type { AtomRegistry } from "effect/reactivity";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { getClientSettings, subscribeClientSettings } from "./hooks/useSettings";
 import { drawMenuBarIcon, type MenuBarSegment } from "./menuBarIcon";

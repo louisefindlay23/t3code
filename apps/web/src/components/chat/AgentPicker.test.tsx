@@ -1,5 +1,5 @@
 import { isValidElement, type ReactElement } from "react";
-import { AgentId, type AgentSummary } from "@t3tools/contracts";
+import { AgentId, type AgentSummary } from "@t3tools/contracts/agentDefinition";
 import { expect, it } from "vite-plus/test";
 
 import { AgentPickerMenuContent } from "./AgentPicker";

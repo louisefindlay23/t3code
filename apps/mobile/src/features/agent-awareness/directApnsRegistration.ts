@@ -1,8 +1,8 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   PushDeviceRegistration,
   PushLiveActivityRegistration,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pushNotifications";
 import type { RelayDeviceRegistrationRequest } from "@t3tools/contracts/relay";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";

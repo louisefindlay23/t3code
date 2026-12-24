@@ -1,6 +1,6 @@
 // The Live Activity card and home screen widget built without the relay: the
 // server builds it for direct APNs pushes, the mobile app for its own widget.
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import type { AgentAwarenessPhase, AgentAwarenessState } from "./agentAwareness.ts";
 

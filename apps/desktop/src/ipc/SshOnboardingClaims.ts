@@ -1,4 +1,4 @@
-import type { DesktopConnectionCatalogSaveResult } from "@t3tools/contracts";
+import type { DesktopConnectionCatalogSaveResult } from "@t3tools/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 
