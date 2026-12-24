@@ -43,7 +43,6 @@ import {
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ServerProvider } from "@t3tools/contracts/server";
-import type { RunId } from "@t3tools/contracts/baseSchemas";
 import { deriveSubagentElapsedMs } from "@t3tools/shared/orchestrationTiming";
 import * as Arr from "effect/Array";
 import * as DateTime from "effect/DateTime";
@@ -720,23 +719,6 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
           threadTitles.error !== null)),
   );
   const canDetach = projection ? canDetachThreadProviderSession(projection) : false;
-  // The latest batch stays in view after it finishes, until a later turn launches agents.
-  const runOrdinals = new Map(
-    (projection?.runs ?? [])
-      .filter((run) => run.status !== "rolled_back")
-      .map((run) => [run.id, run.ordinal]),
-  );
-  const latestBatchRunId = projected.reduce<RunId | null>(
-    (latest, agent) =>
-      agent.runId !== null &&
-      runOrdinals.has(agent.runId) &&
-      (latest === null || runOrdinals.get(agent.runId)! > runOrdinals.get(latest)!)
-        ? agent.runId
-        : latest,
-    null,
-  );
-  const isPreviousAgent = (status: string | null | undefined, runId: RunId | null | undefined) =>
-    isFinishedAgentStatus(status) && (latestBatchRunId === null || runId !== latestBatchRunId);
 
   const {
     related = [],
@@ -748,9 +730,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
     if (!isParent && graph.nodes.get(threadId)?.thread?.lineage.sideChat === true)
       return "sideChats";
     if (edge.kind !== "subagent" || isParent) return "related";
-    return isPreviousAgent(edge.status, subagentsByThreadId.get(threadId)?.runId)
-      ? "previous"
-      : "active";
+    return isFinishedAgentStatus(edge.status) ? "previous" : "active";
   });
   const liveShellIds = new Set(relationshipShells.map((thread) => thread.id));
   const hasOmittedAppOwnedChild = (rows: ReadonlyArray<ThreadRelationshipWalkRow>) =>
@@ -795,8 +775,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   }
   const { remoteActive = [], remotePrevious = [] } = Arr.groupBy(
     [...remoteByChild.values()].map((remote) => ({ remote })),
-    ({ remote }) =>
-      isPreviousAgent(remote.status, remote.runId) ? "remotePrevious" : "remoteActive",
+    ({ remote }) => (isFinishedAgentStatus(remote.status) ? "remotePrevious" : "remoteActive"),
   );
   const groups: ReadonlyArray<{
     id: string;
