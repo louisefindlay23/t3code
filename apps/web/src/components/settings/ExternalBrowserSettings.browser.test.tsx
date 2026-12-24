@@ -92,20 +92,42 @@ const environments: ReadonlyArray<PairingEnvironment> = [
   { environmentId: cups, label: "cups", local: false, blocked: null, canRevoke: true },
 ];
 
+// Only this computer's environment can tell Helium from Chrome; the others hear its own guess.
+const heliumElsewhere = host("b", {
+  browserId: "helium",
+  label: "Chrome on macOS",
+  browserName: "Chrome",
+});
+const workLaptop = {
+  browserId: "work-laptop",
+  label: "Work laptop",
+  browserName: "Chrome",
+  os: "Windows",
+};
+
 const browsers = groupBrowsers(
-  [source("helium", "Helium"), source("safari", "Safari")],
   [
-    { environmentId: local, local: true, hosts: [host("a", { loopbackShared: true })] },
+    source("chrome", "Chrome"),
+    source("helium", "Helium"),
+    source("firefox", "Firefox"),
+    source("firefox-developer-edition", "Firefox Developer Edition"),
+  ],
+  [
     {
-      environmentId: nucbox,
-      local: false,
-      hosts: [host("b"), host("c", { label: "Work laptop", browserName: "Chrome", os: "Windows" })],
+      environmentId: local,
+      local: true,
+      hosts: [
+        host("a", { browserId: "helium", loopbackShared: true }),
+        host("e", {
+          browserId: "firefox",
+          label: "Firefox Developer Edition on macOS",
+          browserName: "Firefox Developer Edition",
+          loopbackShared: true,
+        }),
+      ],
     },
-    {
-      environmentId: cups,
-      local: false,
-      hosts: [host("d", { label: "Work laptop", browserName: "Chrome", os: "Windows" })],
-    },
+    { environmentId: nucbox, local: false, hosts: [heliumElsewhere, host("c", workLaptop)] },
+    { environmentId: cups, local: false, hosts: [host("d", workLaptop)] },
   ],
 );
 
@@ -131,14 +153,18 @@ describe("YourBrowsersView", () => {
     await using screen = await renderView();
 
     const rows = screen.getByRole("list", { name: "Your browsers" }).getByRole("listitem");
-    await expect
-      .element(rows.nth(0))
-      .toMatchTextContent("Connected to Julius's MacBook Pro and 1 more");
-    await expect.element(rows.nth(1)).toMatchTextContent("Safari");
-    await expect.element(rows.nth(1)).toMatchTextContent("Not paired yet.");
-    await expect.element(rows.nth(2)).toMatchTextContent("Chrome· Work laptop");
-    await expect.element(rows.nth(2)).toMatchTextContent("Connected to nucbox-1 and 1 more");
-    expect(rows.elements()).toHaveLength(3);
+    const shown = [
+      ["Chrome", "Not paired yet."],
+      ["Helium", "Connected to Julius's MacBook Pro and 1 more"],
+      ["Firefox", "Not paired yet."],
+      ["Firefox Developer Edition", "Connected to Julius's MacBook Pro"],
+      ["Chrome· Work laptop", "Connected to nucbox-1 and 1 more"],
+    ] as const;
+    for (const [index, [name, summary]] of shown.entries()) {
+      await expect.element(rows.nth(index)).toMatchTextContent(name);
+      await expect.element(rows.nth(index)).toMatchTextContent(summary);
+    }
+    expect(rows.elements()).toHaveLength(shown.length);
   });
 
   it("manages a browser's environments in its dialog", async () => {
@@ -154,7 +180,7 @@ describe("YourBrowsersView", () => {
     await expect.element(rows.nth(2).getByRole("checkbox")).not.toBeChecked();
 
     await userEvent.click(rows.nth(1).getByRole("button", { name: "Disconnect" }));
-    expect(onDisconnect).toHaveBeenCalledWith({ environmentId: nucbox, host: host("b") });
+    expect(onDisconnect).toHaveBeenCalledWith({ environmentId: nucbox, host: heliumElsewhere });
   });
 
   it("offers a pairing link per environment for a browser on another machine", async () => {

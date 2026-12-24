@@ -12,6 +12,7 @@ const BROWSER_IMPORT_SOURCE_IDS = [
   "arc",
   "helium",
   "firefox",
+  "firefox-developer-edition",
   "zen",
   "safari",
 ] as const;

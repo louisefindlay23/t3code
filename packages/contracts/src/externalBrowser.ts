@@ -66,6 +66,8 @@ export type ExternalBrowserOriginApproval = typeof ExternalBrowserOriginApproval
 export const ExternalBrowserHostSummary = Schema.Struct({
   /** Given by the environment, and the same for as long as the browser stays paired. */
   clientId: PreviewAutomationClientId,
+  /** The same in every environment one browser is paired with, which `clientId` is not. */
+  browserId: Schema.optional(TrimmedNonEmptyString),
   /** The paired session serving this browser; revoking it disconnects the browser. */
   sessionId: TrimmedNonEmptyString,
   label: TrimmedNonEmptyString,

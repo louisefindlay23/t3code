@@ -21,6 +21,7 @@ export interface BrowserImportPathContext {
   readonly path: Path.Path;
   readonly platform: NodeJS.Platform;
   readonly home: string;
+  readonly macApplicationDirectories: ReadonlyArray<string>;
   readonly linuxConfigHome: string;
   readonly linuxChromeConfigHome: string;
   readonly appData: string | undefined;
@@ -37,6 +38,11 @@ export interface BrowserImportSourceDefinition {
   readonly keychainService?: string;
   readonly keychainAccount?: string;
   readonly linuxSecretApplication?: string;
+  /**
+   * For editions that share one profile folder on a Mac, where cookies cannot tell which of them
+   * is installed: decides from the apps in the Mac's application folders.
+   */
+  readonly isInstalledOnMac?: (applications: ReadonlySet<string>) => boolean;
   readonly launcher: BrowserLauncher;
 }
 
@@ -133,6 +139,8 @@ const chromiumSource = (input: {
       : undefined;
   },
 });
+
+const FIREFOX_DEVELOPER_EDITION_APP = "Firefox Developer Edition.app";
 
 export const BROWSER_IMPORT_SOURCES: ReadonlyArray<BrowserImportSourceDefinition> = [
   // Chrome 127+ App-Bound Encryption prevents other processes from reading Windows Chromium cookies.
@@ -278,6 +286,18 @@ export const BROWSER_IMPORT_SOURCES: ReadonlyArray<BrowserImportSourceDefinition
     alternateLinuxRoots: (context) => [
       context.path.join(context.home, "snap", "firefox", "common", ".mozilla", "firefox"),
     ],
+    // Other editions, and a Firefox kept elsewhere, still count as Firefox.
+    isInstalledOnMac: (applications) =>
+      applications.has("Firefox.app") || !applications.has(FIREFOX_DEVELOPER_EDITION_APP),
+  },
+  {
+    id: "firefox-developer-edition",
+    name: "Firefox Developer Edition",
+    engine: "firefox",
+    platforms: ["darwin"],
+    launcher: { macBundleId: "org.mozilla.firefoxdeveloperedition" },
+    userDataDirectory: (context) => macApplicationSupport(context, "Firefox"),
+    isInstalledOnMac: (applications) => applications.has(FIREFOX_DEVELOPER_EDITION_APP),
   },
   {
     id: "zen",
@@ -406,6 +426,7 @@ export const sourcePathContext = Effect.gen(function* () {
     path,
     platform,
     home,
+    macApplicationDirectories: ["/Applications", path.join(home, "Applications")],
     linuxConfigHome,
     linuxChromeConfigHome:
       chromeConfigHome && path.isAbsolute(chromeConfigHome) ? chromeConfigHome : linuxConfigHome,
@@ -858,6 +879,13 @@ export const isSourceInstalled = Effect.fn("BrowserImportSources.isSourceInstall
   definition: BrowserImportSourceDefinition,
   context: BrowserImportPathContext,
 ): Effect.fn.Return<boolean, never, FileSystem.FileSystem> {
+  if (context.platform === "darwin" && definition.isInstalledOnMac !== undefined) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const applications = yield* Effect.forEach(context.macApplicationDirectories, (directory) =>
+      fileSystem.readDirectory(directory).pipe(Effect.orElseSucceed(() => [])),
+    );
+    if (!definition.isInstalledOnMac(new Set(applications.flat()))) return false;
+  }
   const profiles = yield* listSourceProfiles(definition, context);
   const found = yield* Effect.forEach(profiles, (profile) =>
     resolveCookieDatabase(definition, context, profile.directory).pipe(

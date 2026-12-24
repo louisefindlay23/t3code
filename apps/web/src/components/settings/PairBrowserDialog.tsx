@@ -24,11 +24,18 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group"
 import { toastManager } from "../ui/toast";
 import { addBrowserExtensionExtraLinks, resolveBrowserExtensionPairingUrl } from "./pairingUrls";
 
-/** Whether a paired browser is this installed one: "Chrome" is "Google Chrome", "Brave" is "Brave Browser". */
-function isSameBrowser(installedName: string, pairedBrowserName: string): boolean {
-  const installed = installedName.toLowerCase();
+/** The installed browser a paired one is: "Chrome" is "Google Chrome", "Brave" is "Brave Browser". */
+function installedBrowser(
+  sources: ReadonlyArray<BrowserImportSource>,
+  pairedBrowserName: string,
+): BrowserImportSource | undefined {
   const paired = pairedBrowserName.toLowerCase();
-  return installed.includes(paired) || paired.includes(installed);
+  const matches = sources.filter(({ name }) => {
+    const installed = name.toLowerCase();
+    return installed.includes(paired) || paired.includes(installed);
+  });
+  // "Firefox" is also part of "Firefox Developer Edition", which is a browser of its own.
+  return matches.find(({ name }) => name.toLowerCase() === paired) ?? matches[0];
 }
 
 export interface BrowserConnection {
@@ -54,71 +61,51 @@ export interface BrowserEnvironmentHosts {
   readonly hosts: ReadonlyArray<ExternalBrowserHostSummary>;
 }
 
-const hostIdentity = (host: ExternalBrowserHostSummary) =>
-  `${host.label}\n${host.browserName}\n${host.os}`;
+// Environments may know one browser by different names, so only an older one is matched by them.
+const browserKey = (host: ExternalBrowserHostSummary) =>
+  host.browserId ?? `${host.label}\n${host.browserName}\n${host.os}`;
 
 /**
- * Merges this computer's installed browsers with the browsers each environment reports. On this
- * computer's environment a browser matches by name over loopback; elsewhere it matches the
- * identity (label, browser, system) the local one reports, or its name when it is paired nowhere
- * here. Every other host is a browser on another machine, one entry per identity.
+ * Merges this computer's installed browsers with the browsers each environment reports. A browser
+ * is an installed one when it reaches this computer's environment over loopback under that name;
+ * its connections elsewhere follow from its id. Every other browser gets an entry of its own.
  */
 export function groupBrowsers(
   sources: ReadonlyArray<BrowserImportSource>,
   environments: ReadonlyArray<BrowserEnvironmentHosts>,
 ): ReadonlyArray<BrowserEntry> {
-  const claimed = new Set<string>();
-  const claim = (environmentId: EnvironmentId, host: ExternalBrowserHostSummary) =>
-    claimed.add(`${environmentId}\n${host.clientId}`);
-  const isClaimed = (environmentId: EnvironmentId, host: ExternalBrowserHostSummary) =>
-    claimed.has(`${environmentId}\n${host.clientId}`);
-
-  const installed = sources.map((source): BrowserEntry => {
-    const identities = new Set(
-      environments.flatMap(({ local, hosts }) =>
-        local
-          ? hosts
-              .filter((host) => host.loopbackShared && isSameBrowser(source.name, host.browserName))
-              .map(hostIdentity)
-          : [],
-      ),
-    );
-    const connections = environments.flatMap(({ environmentId, local, hosts }) =>
-      hosts
-        .filter(
-          (host) =>
-            !isClaimed(environmentId, host) &&
-            (local
-              ? host.loopbackShared && isSameBrowser(source.name, host.browserName)
-              : !host.loopbackShared &&
-                (identities.size > 0
-                  ? identities.has(hostIdentity(host))
-                  : isSameBrowser(source.name, host.browserName))),
-        )
-        .map((host) => {
-          claim(environmentId, host);
-          return { environmentId, host };
-        }),
-    );
-    return { key: `source:${source.id}`, name: source.name, detail: null, source, connections };
-  });
-
-  const others = new Map<string, BrowserEntry>();
+  const installedKeys = new Map(
+    environments.flatMap(({ local, hosts }) =>
+      hosts.flatMap((host) => {
+        const source =
+          local && host.loopbackShared ? installedBrowser(sources, host.browserName) : undefined;
+        return source === undefined ? [] : [[browserKey(host), `source:${source.id}`] as const];
+      }),
+    ),
+  );
+  const entries = new Map(
+    sources.map((source): [string, BrowserEntry] => {
+      const key = `source:${source.id}`;
+      return [key, { key, name: source.name, detail: null, source, connections: [] }];
+    }),
+  );
   for (const { environmentId, hosts } of environments) {
     for (const host of hosts) {
-      if (isClaimed(environmentId, host)) continue;
-      const key = `host:${hostIdentity(host)}`;
-      const entry = others.get(key);
-      others.set(key, {
+      const key = installedKeys.get(browserKey(host)) ?? `host:${browserKey(host)}`;
+      const entry = entries.get(key) ?? {
         key,
         name: host.browserName,
         detail: host.label === host.browserName ? host.os : host.label,
         source: null,
-        connections: [...(entry?.connections ?? []), { environmentId, host }],
+        connections: [],
+      };
+      entries.set(key, {
+        ...entry,
+        connections: [...entry.connections, { environmentId, host }],
       });
     }
   }
-  return [...installed, ...others.values()];
+  return [...entries.values()];
 }
 
 export interface PairingEnvironment {

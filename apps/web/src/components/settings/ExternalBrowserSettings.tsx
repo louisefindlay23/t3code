@@ -80,6 +80,7 @@ const SOURCE_TARGETS: Readonly<Record<BrowserImportSourceId, ExternalBrowserTarg
   arc: "chromium",
   helium: "chromium",
   firefox: "firefox",
+  "firefox-developer-edition": "firefox",
   zen: "firefox",
   safari: "safari",
 };

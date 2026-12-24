@@ -180,12 +180,15 @@ const make = Effect.gen(function* () {
     yield* broker.bindThread(input.threadId, input.clientId ?? BUILTIN_BROWSER_HOST_ID);
   });
 
+  const shortHash = (text: string) =>
+    digest
+      .digestHex(Digest.sha256, new TextEncoder().encode(text))
+      .pipe(Effect.map((hash) => hash.slice(0, 16)));
+
   // Every browser of one session shares this start of its id, which is how a session that
   // ended finds the bindings to its browsers without any of them being connected.
-  const sessionHostPrefix = Effect.fnUntraced(function* (sessionId: string) {
-    const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(sessionId));
-    return `ext-${hash.slice(0, 16)}-`;
-  });
+  const sessionHostPrefix = (sessionId: string) =>
+    shortHash(sessionId).pipe(Effect.map((hash) => `ext-${hash}-`));
 
   const keepSessions: ExternalBrowserGateway["Service"]["keepSessions"] = Effect.fn(
     "ExternalBrowserGateway.keepSessions",
@@ -270,10 +273,9 @@ const make = Effect.gen(function* () {
         // The id a browser picks only tells that session's browsers apart. The id everything else
         // uses is derived with the session, so a browser cannot claim a built-in host's id, or
         // another session's browser and the threads bound to it.
-        const clientId = `${yield* sessionHostPrefix(sessionId)}${(yield* digest.digestHex(
-          Digest.sha256,
-          new TextEncoder().encode(`${sessionId}\n${hello.clientId}`),
-        )).slice(0, 16)}`;
+        const clientId = `${yield* sessionHostPrefix(sessionId)}${yield* shortHash(`${sessionId}\n${hello.clientId}`)}`;
+        // Hashed, so whoever may list this browser cannot say hello with the id it uses.
+        const browserId = yield* shortHash(hello.clientId);
         // Agents find a browser by its name. The app's own name beats the extension's guess, which
         // cannot tell Chrome from a fork that presents itself as Chrome; a name the user chose beats both.
         const appName =
@@ -306,6 +308,7 @@ const make = Effect.gen(function* () {
               ...link,
               ...external,
               clientId,
+              browserId,
               connectionId: yield* Deferred.await(connected),
               sessionId,
               connectedAt: DateTime.formatIso(yield* DateTime.now),
