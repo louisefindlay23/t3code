@@ -12,6 +12,7 @@ const BROWSER_IMPORT_SOURCE_IDS = [
   "arc",
   "helium",
   "firefox",
+  "firefox-developer-edition",
   "zen",
   "safari",
 ] as const;
@@ -68,6 +69,11 @@ export const DesktopPreviewImportCookiesInputSchema = Schema.Struct({
   sourceId: BrowserImportSourceId,
   sourceProfileDirectory: NonBlankString,
   targetProfileId: BrowserProfileId,
+});
+
+export const DesktopOpenUrlInBrowserInputSchema = Schema.Struct({
+  sourceId: BrowserImportSourceId,
+  url: TrimmedNonEmptyString,
 });
 
 export const BrowserImportResult = Schema.Struct({

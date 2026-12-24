@@ -7210,6 +7210,7 @@
   "ab7d5903575b6096": "无法撤销你正在使用的设备。",
   "ac80e6d6db3fbefa": ["你无法撤销 ", ["environments"], " 上的客户端。"],
   "120bfc3e92025463": "配对链接有效",
+  "858c1ce9c11c3d3b": "浏览器扩展",
   "fa905b6d79cee6b4": "剩余不到 1 分钟",
   "0e3706ce246e062c": ["剩余 ", ["count"], " 分钟"],
   "0e6324cdcc5494c6": ["剩余 ", ["count"], " 小时"],
@@ -7302,5 +7303,12 @@
   "38a8d9ca97a22eba": "It moves to the new project once the clone finishes.",
   "5c94dbf0dbc5deb1": ["Notification access was granted, but this device could not be registered with a connected server or ", ["product"], ". Add an environment and notifications will start once registration succeeds."],
   "ae9e5bc012cf5d72": "Add project…",
-  "728ae65921bcbdc2": "No limits to show. Some providers are hidden by the provider filter."
+  "728ae65921bcbdc2": "No limits to show. Some providers are hidden by the provider filter.",
+  "990bf87c57dceaf0": ["正在 ", ["browser"], " 中等待你：", ["reason"]],
+  "77d16d33aab9e180": "此会话使用的浏览器已离线。",
+  "b0cd94f0883e79c6": ["智能体想在 ", ["browser"], " 中打开 ", ["origin"], "。"],
+  "9bf24d5402b462ce": "允许",
+  "3fb87663d8f8e876": "拒绝",
+  "b0a959d075326d75": "使用内置预览",
+  "b2aac709fba8e183": ["正在使用 ", ["browser"]]
 }

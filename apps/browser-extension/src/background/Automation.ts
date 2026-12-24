@@ -1,0 +1,1480 @@
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ExternalBrowserOriginDecision,
+  ExternalBrowserWsClientMessage,
+} from "@t3tools/contracts/externalBrowser";
+import { PreviewTabId } from "@t3tools/contracts/preview";
+import {
+  PreviewAutomationClickInput,
+  PreviewAutomationDialogInput,
+  PreviewAutomationHandoffInput,
+  PreviewAutomationHoverInput,
+  PreviewAutomationNavigateInput,
+  PreviewAutomationOpenInput,
+  type PreviewAutomationOperation,
+  PreviewAutomationPressInput,
+  type PreviewAutomationRequest,
+  PreviewAutomationScrollInput,
+  PreviewAutomationSelectInput,
+  PreviewAutomationSetColorSchemeInput,
+  PreviewAutomationSnapshotInput,
+  PreviewAutomationTypeInput,
+  PreviewAutomationWaitForInput,
+} from "@t3tools/contracts/previewAutomation";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+
+import type { ElementTarget } from "./pageAgent.ts";
+import {
+  AutomationFailure,
+  executionFailure,
+  fromApiError,
+  isMoved,
+  OPAQUE_ORIGIN,
+  PageEngine,
+  type PageTarget,
+} from "./PageEngine.ts";
+import {
+  BLANK_PAGE,
+  CANNOT_SERVE,
+  canServe,
+  isPrivateAddress,
+  judgePage,
+  type PageVerdict,
+  networkResourceTypes,
+  PRIVATE_NETWORK_RULE_IDS,
+  privateNetworkRules,
+  protectedTabIds,
+} from "./PagePolicy.ts";
+import { HUD_HAND_BACK, HUD_TAKE_BACK, type HudCommand, pageHud } from "./pageHud.ts";
+import { pageSecrets, type SecretsCommand } from "./pageSecrets.ts";
+import {
+  type BrowserTab,
+  call,
+  listen,
+  PageMessages,
+  type ResponseDetails,
+  WebExtension,
+} from "./WebExtension.ts";
+import {
+  type AgentTab,
+  type PairedEnvironment,
+  type PendingApproval,
+  type State,
+  withUser,
+  WorkerState,
+} from "./WorkerState.ts";
+
+type Response = Extract<ExternalBrowserWsClientMessage, { readonly type: "response" }>;
+
+const DEFAULT_ACTION_TIMEOUT_MS = 15_000;
+const POLL = Schedule.spaced("200 millis");
+
+const decodeInput =
+  <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
+  (input: unknown) =>
+    Schema.decodeUnknownEffect(schema)(input).pipe(
+      Effect.mapError(() => executionFailure("The request's input is not valid.")),
+    );
+
+const inputs = {
+  open: decodeInput(PreviewAutomationOpenInput),
+  navigate: decodeInput(PreviewAutomationNavigateInput),
+  snapshot: decodeInput(PreviewAutomationSnapshotInput),
+  click: decodeInput(PreviewAutomationClickInput),
+  hover: decodeInput(PreviewAutomationHoverInput),
+  type: decodeInput(PreviewAutomationTypeInput),
+  press: decodeInput(PreviewAutomationPressInput),
+  scroll: decodeInput(PreviewAutomationScrollInput),
+  select: decodeInput(PreviewAutomationSelectInput),
+  waitFor: decodeInput(PreviewAutomationWaitForInput),
+  setColorScheme: decodeInput(PreviewAutomationSetColorSchemeInput),
+  dialog: decodeInput(PreviewAutomationDialogInput),
+  handoff: decodeInput(PreviewAutomationHandoffInput),
+};
+
+const TAKEN_BACK = "The user took this tab back. Open a new tab if you still need one.";
+
+const CLOSED = "The agent's tab was closed.";
+
+const lentFor = (reason: string) =>
+  `The user has this tab, to: ${reason} Repeat the handoff to wait for them.`;
+
+// A request that waits for the user answers this long before it would time out.
+const ANSWER_MARGIN_MS = 3_000;
+
+const decodeHudMessage = Schema.decodeUnknownOption(
+  Schema.Struct({
+    type: Schema.Literals([HUD_TAKE_BACK, HUD_HAND_BACK]),
+    nonce: Schema.String,
+  }),
+);
+
+const ACTIVITIES: Partial<Record<PreviewAutomationOperation, string>> = {
+  navigate: "Opening a page",
+  snapshot: "Reading the page",
+  click: "Clicking",
+  hover: "Pointing",
+  type: "Typing",
+  press: "Pressing a key",
+  scroll: "Scrolling",
+  select: "Choosing an option",
+  waitFor: "Waiting for the page",
+};
+
+/** What an agent does to a page as a user would, with a pointer and a keyboard. */
+const INPUTS: ReadonlySet<PreviewAutomationOperation> = new Set([
+  "click",
+  "hover",
+  "type",
+  "press",
+  "scroll",
+  "select",
+]);
+
+/** What the tab's badge says the agent is doing, with the name of what it clicks if it gave one. */
+const activityOf = (request: PreviewAutomationRequest) => {
+  const activity = ACTIVITIES[request.operation];
+  const locator = (request.input as { readonly locator?: unknown } | null)?.locator;
+  const name =
+    request.operation === "click" && typeof locator === "string"
+      ? /(?:\[name=|^text\s*=\s*)["']?([^"'\]]+)/.exec(locator)?.[1]
+      : undefined;
+  return name === undefined ? activity : `${activity} “${name.slice(0, 40)}”`;
+};
+
+const tabNotFound = (message: string) =>
+  new AutomationFailure({ tag: "PreviewAutomationTabNotFoundError", message });
+
+/** The element a request names, in the shape a page command carries it. */
+const elementTarget = (input: ElementTarget): { readonly target?: ElementTarget } =>
+  input.locator === undefined && input.selector === undefined
+    ? {}
+    : { target: { locator: input.locator, selector: input.selector } };
+
+const isNotFound = (failure: AutomationFailure) =>
+  typeof failure.detail === "object" && failure.detail !== null && "notFound" in failure.detail;
+
+/**
+ * Whether the user may hand `tab`, one of their own, to the environment's agents: a page an
+ * agent of that environment could have opened itself, and not an agent's tab already.
+ */
+export const judgeHandOver = (
+  state: State,
+  environment: PairedEnvironment,
+  tab: BrowserTab | undefined,
+): PageVerdict => {
+  const refused: PageVerdict = {
+    allowed: false,
+    reason: "Only a web page of your own can be handed over.",
+  };
+  if (tab?.id === undefined || !tab.url) return refused;
+  if (state.tabs.some((known) => known.browserTabId === tab.id)) return refused;
+  const verdict = judgePage(tab.url, {
+    controlBaseUrls: state.environments.map((paired) => paired.httpBaseUrl),
+    localNetwork: environment.localNetwork,
+  });
+  return verdict.allowed && verdict.origin === null ? refused : verdict;
+};
+
+const tabsOf = (state: State, environmentId: EnvironmentId, threadId: ThreadId | null) =>
+  state.tabs.filter((tab) => tab.environmentId === environmentId && tab.threadId === threadId);
+
+const withoutTab = (state: State, tabId: string): State => {
+  const closed = state.tabs.find((tab) => tab.tabId === tabId);
+  if (closed === undefined) return state;
+  const tabs = state.tabs.filter((tab) => tab !== closed);
+  const { environmentId, threadId } = closed;
+  // A thread that has no tab left starts over: its answers do not outlive its tabs.
+  const threadEnded =
+    threadId !== null && tabsOf({ ...state, tabs }, environmentId, threadId).length === 0;
+  const ofThread = (entry: { readonly environmentId: string; readonly threadId: string }) =>
+    entry.environmentId === environmentId && entry.threadId === threadId;
+  return {
+    ...state,
+    tabs,
+    approvals: state.approvals.filter(
+      (approval) => approval.tabId !== tabId && !(threadEnded && ofThread(approval)),
+    ),
+    allowances: threadEnded
+      ? state.allowances.filter((allowance) => !ofThread(allowance))
+      : state.allowances,
+  };
+};
+
+/** Runs the environment's preview requests in tabs this extension opened for an agent. */
+export class Automation extends Context.Service<
+  Automation,
+  {
+    /** The answer to send back. It never fails: a refusal is an answer too. */
+    readonly execute: (
+      environmentId: EnvironmentId,
+      request: PreviewAutomationRequest,
+    ) => Effect.Effect<Response>;
+    /**
+     * Records the user's answer. An environment relays answers given in T3 Code, and may
+     * answer only what its own agents asked: `environmentId` is the one whose socket sent it.
+     * The popup is the user, and leaves it out.
+     */
+    readonly decide: (
+      approvalId: string,
+      decision: ExternalBrowserOriginDecision,
+      environmentId?: EnvironmentId,
+    ) => Effect.Effect<void>;
+    readonly focusTab: (tabId: string) => Effect.Effect<void>;
+    readonly closeTab: (tabId: string) => Effect.Effect<void>;
+    /** Ends the agent's control of a tab, which stays open as the user's own. */
+    readonly takeBack: (tabId: string) => Effect.Effect<void>;
+    /** Returns a tab the agent asked the user to act in, so the agent goes on. */
+    readonly handBack: (tabId: string) => Effect.Effect<void>;
+    /** Offers the window's active tab, one of the user's own, to the environment's agents. */
+    readonly handOver: (environmentId: EnvironmentId) => Effect.Effect<void, AutomationFailure>;
+    /** Closes every tab an environment's agents opened. */
+    readonly closeEnvironment: (environmentId: EnvironmentId) => Effect.Effect<void>;
+  }
+>()("@t3tools/browser-extension/background/Automation") {}
+
+export const layer = Layer.effect(
+  Automation,
+  Effect.gen(function* () {
+    const api = yield* WebExtension;
+    const state = yield* WorkerState;
+    const engine = yield* PageEngine;
+    const random = yield* SecureRandom.SecureRandom;
+    const pageMessages = yield* PageMessages;
+    const scope = yield* Effect.scope;
+    /** Requests waiting on an answer. An approval outlives them, so a retry finds the answer. */
+    const waiting = new Map<string, Deferred.Deferred<ExternalBrowserOriginDecision>>();
+
+    // One set of rules names every protected tab, so each change rewrites the set, in turn.
+    const rulesLock = yield* Semaphore.make(1);
+    const setProtected = (browserTabId: number, wanted: boolean) =>
+      rulesLock.withPermits(1)(
+        call("declarativeNetRequest.updateSessionRules", async () => {
+          const netRequest = api.declarativeNetRequest;
+          if (netRequest === undefined) return false;
+          const others = protectedTabIds(await netRequest.getSessionRules()).filter(
+            (known) => known !== browserTabId,
+          );
+          const tabIds = wanted ? [...others, browserTabId] : others;
+          await netRequest.updateSessionRules({
+            removeRuleIds: PRIVATE_NETWORK_RULE_IDS,
+            // A rule that names no tab is not one the browser takes.
+            addRules:
+              tabIds.length === 0
+                ? []
+                : privateNetworkRules(tabIds, networkResourceTypes(netRequest)),
+          });
+          return true;
+        }),
+      );
+
+    // The rules read a request's address as text. Where a name leads is only known once the
+    // response says which machine sent it, so each protected tab's page loads are watched.
+    const answers = yield* Queue.unbounded<ResponseDetails>();
+    const watchers = new Map<number, (details: ResponseDetails) => void>();
+    const watch = (browserTabId: number) =>
+      Effect.sync(() => {
+        const webRequest = api.webRequest;
+        if (webRequest === undefined || watchers.has(browserTabId)) return;
+        const listener = (details: ResponseDetails) => void Queue.offerUnsafe(answers, details);
+        watchers.set(browserTabId, listener);
+        // Every kind of request: a page's own `fetch` reads a response as well as a frame does.
+        webRequest.onResponseStarted.addListener(listener, {
+          urls: ["<all_urls>"],
+          tabId: browserTabId,
+        });
+      });
+    const unwatch = (browserTabId: number) =>
+      Effect.sync(() => {
+        const listener = watchers.get(browserTabId);
+        watchers.delete(browserTabId);
+        if (listener !== undefined) api.webRequest?.onResponseStarted.removeListener(listener);
+      });
+
+    /** What each tab's agent is doing now, for its badge. */
+    const activities = new Map<string, string>();
+    /** Tabs the user took back, so their agent hears why they are gone. */
+    const takenBack = new Set<string>();
+    /** Requests waiting for the user to hand a tab back. */
+    const handBacks = new Map<string, Deferred.Deferred<void>>();
+    // An agent may fill a whole form with calls it sends together. Typing goes to the field that
+    // has the focus, so without turns the text of one call lands in the field of another.
+    const inputTurns = yield* KeyedLock.make<string>();
+    /** The requests at work in tabs, and what ends each. */
+    const underWay = new Set<{
+      readonly tabId: string;
+      readonly operation: PreviewAutomationOperation;
+      readonly ended: Deferred.Deferred<never, AutomationFailure>;
+    }>();
+    /** Ends what agents are doing in a tab, however far each has got, and says why. */
+    const endWork = (tabId: string, why: string, spared?: PreviewAutomationOperation) =>
+      Effect.forEach(
+        [...underWay].filter((work) => work.tabId === tabId && work.operation !== spared),
+        (work) => Deferred.fail(work.ended, executionFailure(why)),
+        { discard: true },
+      );
+    /**
+     * Runs a request's part in its tab for as long as the tab is the agent's. All it waits for
+     * goes inside, the user's answer included: the user can take the tab back meanwhile, and what
+     * comes after the wait must not then run in it.
+     */
+    const holding = <A>(
+      { tabId }: AgentTab,
+      { operation }: PreviewAutomationRequest,
+      effect: Effect.Effect<A, AutomationFailure>,
+    ) =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const work = {
+            tabId,
+            operation,
+            ended: Deferred.makeUnsafe<never, AutomationFailure>(),
+          };
+          underWay.add(work);
+          return work;
+        }),
+        ({ ended }) => Effect.raceFirst(effect, Deferred.await(ended)),
+        (work) => Effect.sync(() => underWay.delete(work)),
+      );
+
+    // A page that has loaded runs this at once, and only such a page has a badge. One still
+    // loading would hold the call until it has, so nothing waits on it for long.
+    const hud = (browserTabId: number, command: HudCommand) =>
+      call("scripting.executeScript", () =>
+        api.scripting.executeScript({
+          target: { tabId: browserTabId },
+          world: "ISOLATED",
+          func: pageHud as (...args: Array<never>) => unknown,
+          args: [command, HUD_TAKE_BACK, HUD_HAND_BACK],
+        }),
+      ).pipe(
+        Effect.ignore,
+        Effect.timeoutOrElse({ duration: "300 millis", orElse: () => Effect.void }),
+      );
+
+    // Untraced: drawn twice for every request. Never waited on, so no request is slower for it.
+    const drawHud = Effect.fnUntraced(function* (tabId: string) {
+      const current = yield* state.get;
+      const tab = current.tabs.find((candidate) => candidate.tabId === tabId);
+      const environment = current.environments.find(
+        (paired) => paired.environmentId === tab?.environmentId,
+      );
+      if (tab === undefined || environment === undefined) return;
+      const activity = activities.get(tabId);
+      yield* hud(tab.browserTabId, {
+        kind: "show",
+        state: {
+          owner: tab.threadId === null ? "unclaimed" : withUser(tab) ? "you" : "agent",
+          environmentLabel: environment.label,
+          ...(tab.handoff === undefined ? {} : { reason: tab.handoff.reason }),
+          ...(activity === undefined ? {} : { activity }),
+        },
+        nonce: tab.hudNonce,
+      }).pipe(Effect.forkIn(scope, { startImmediately: true }));
+    });
+
+    /** Whether it ran in each of the page's frames, as they are now, and each answered yes. */
+    const secrets = (browserTabId: number, command: SecretsCommand) =>
+      call("scripting.executeScript", () =>
+        api.scripting.executeScript({
+          target: { tabId: browserTabId, allFrames: true },
+          world: "ISOLATED",
+          injectImmediately: true,
+          func: pageSecrets as (...args: Array<never>) => unknown,
+          args: [command],
+        }),
+      ).pipe(
+        Effect.map((frames) => frames.length > 0 && frames.every(({ result }) => result === true)),
+        Effect.orElseSucceed(() => false),
+        // A frame that hangs would hold up what the rest of the page can answer.
+        Effect.timeoutOrElse({ duration: "2 seconds", orElse: () => Effect.succeed(false) }),
+      );
+
+    /** For what needs no answer: nothing waits for a slow frame to give one. */
+    const tellSecrets = (browserTabId: number, command: SecretsCommand) =>
+      secrets(browserTabId, command).pipe(Effect.forkIn(scope, { startImmediately: true }));
+
+    /**
+     * Looks at the page with its passwords covered. `covered` says whether all of them were for
+     * the whole of it: if not, a picture taken meanwhile may show one. A page that changed during
+     * the look, as one that was still loading, gets a second.
+     */
+    const withSecretsCovered = <A, E>(browserTabId: number, look: Effect.Effect<A, E>) =>
+      Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          const outcome = yield* Effect.exit(
+            restore(Effect.all([secrets(browserTabId, "cover"), look])),
+          );
+          const kept = yield* secrets(browserTabId, "uncover");
+          const [covered, seen] = yield* outcome;
+          return { seen, covered: covered && kept, changed: covered && !kept };
+        }),
+      ).pipe(Effect.repeat({ times: 1, while: ({ changed }) => changed }));
+
+    /** Runs with the badge out of the picture and of the pointer's way: no agent meets it. */
+    const unseen = <A, E>(browserTabId: number, effect: Effect.Effect<A, E>) =>
+      hud(browserTabId, { kind: "hide", hidden: true }).pipe(
+        Effect.andThen(effect),
+        Effect.ensuring(hud(browserTabId, { kind: "hide", hidden: false })),
+      );
+
+    /** Says in the tab's badge what the agent is doing there meanwhile. */
+    // Untraced: a step of a request that has its own span.
+    const working = Effect.fnUntraced(function* <A>(
+      { tabId }: AgentTab,
+      request: PreviewAutomationRequest,
+      effect: Effect.Effect<A, AutomationFailure>,
+    ) {
+      const activity = activityOf(request);
+      if (activity === undefined) return yield* effect;
+      activities.set(tabId, activity);
+      yield* drawHud(tabId);
+      return yield* effect.pipe(
+        Effect.ensuring(
+          Effect.suspend(() => {
+            activities.delete(tabId);
+            return drawHud(tabId);
+          }),
+        ),
+      );
+    });
+
+    const forget: (tabId: string, why?: string) => Effect.Effect<void> = Effect.fn(
+      "Automation.forget",
+    )(function* (tabId, why = CLOSED) {
+      const tab = (yield* state.get).tabs.find((candidate) => candidate.tabId === tabId);
+      if (tab === undefined) return;
+      activities.delete(tabId);
+      handBacks.delete(tabId);
+      yield* state.update((current) => withoutTab(current, tabId));
+      // What still runs there, or waits for the user, hears why the tab is gone. That can be the
+      // very request that found it closed, so the rest is seen through all the same.
+      yield* endWork(tabId, why);
+      yield* engine.release(tab.browserTabId);
+      yield* unwatch(tab.browserTabId);
+      // Left in place, they would block a tab of the user's own that got this one's id.
+      yield* Effect.ignore(setProtected(tab.browserTabId, false));
+    }, Effect.uninterruptible);
+
+    const browserTab = (tab: AgentTab) =>
+      call("tabs.get", () => api.tabs.get(tab.browserTabId)).pipe(
+        Effect.catch(() =>
+          forget(tab.tabId).pipe(Effect.andThen(Effect.fail(tabNotFound(CLOSED)))),
+        ),
+      );
+
+    const patchTab = (browserTabId: number, patch: (tab: AgentTab) => AgentTab) =>
+      state.update((current) =>
+        current.tabs.some((tab) => tab.browserTabId === browserTabId)
+          ? {
+              ...current,
+              tabs: current.tabs.map((tab) =>
+                tab.browserTabId === browserTabId ? patch(tab) : tab,
+              ),
+            }
+          : current,
+      );
+
+    // The request was sent and answered by the time this runs: all that is left to do is to
+    // take the page away before an agent reads it, and to say why.
+    yield* Stream.fromQueue(answers).pipe(
+      Stream.runForEach(
+        Effect.fnUntraced(function* ({ tabId: browserTabId, url, ip, proxyInfo }) {
+          // Behind a proxy the address is the proxy's, which says nothing of the page's.
+          if (ip == null || proxyInfo != null || !isPrivateAddress(ip)) return;
+          // Heard late, it may be of a tab the user has taken back, with a page of theirs in it.
+          const { tabs } = yield* state.get;
+          if (!tabs.some((tab) => tab.browserTabId === browserTabId)) return;
+          yield* patchTab(browserTabId, (tab) => ({
+            ...tab,
+            stopped: `This tab was stopped: ${URL.canParse(url) ? new URL(url).host : "a page"} answered from ${ip}, an address on this browser's local network, which this environment may not reach. Close the tab and open another.`,
+          }));
+          yield* call("tabs.update", () => api.tabs.update(browserTabId, { url: BLANK_PAGE })).pipe(
+            Effect.ignore,
+          );
+        }),
+      ),
+      Effect.forkScoped,
+    );
+
+    // Tabs the browser closed while the worker was stopped are found here, on waking. The
+    // records are of this run of the browser only, so an id that exists is still that tab.
+    yield* Effect.forEach(
+      (yield* state.get).tabs,
+      (tab) =>
+        browserTab(tab).pipe(
+          Effect.andThen(drawHud(tab.tabId)),
+          // The worker may have been stopped while an agent looked, with passwords left covered.
+          Effect.andThen(tellSecrets(tab.browserTabId, "uncover")),
+          Effect.ignore,
+        ),
+      { discard: true },
+    );
+    // The rules outlive the worker and its listeners do not, so the tabs they name are
+    // watched again. What such a tab loaded while the worker was stopped went unseen.
+    const stillProtected = yield* call("declarativeNetRequest.getSessionRules", async () =>
+      protectedTabIds((await api.declarativeNetRequest?.getSessionRules()) ?? []),
+    ).pipe(Effect.orElseSucceed((): ReadonlyArray<number> => []));
+    yield* Effect.forEach(
+      (yield* state.get).tabs.filter((tab) => stillProtected.includes(tab.browserTabId)),
+      (tab) => watch(tab.browserTabId),
+      { discard: true },
+    );
+    yield* listen(api.tabs.onRemoved).pipe(
+      Stream.runForEach(([browserTabId]) =>
+        Effect.flatMap(state.get, (current) => {
+          const tab = current.tabs.find((candidate) => candidate.browserTabId === browserTabId);
+          return tab === undefined ? Effect.void : forget(tab.tabId);
+        }),
+      ),
+      Effect.forkScoped,
+    );
+    yield* listen(api.tabs.onUpdated).pipe(
+      Stream.runForEach(([browserTabId, change, tab]) =>
+        change.url === undefined &&
+        change.title === undefined &&
+        change.status === undefined &&
+        change.favIconUrl === undefined
+          ? Effect.void
+          : patchTab(browserTabId, (known) =>
+              known.url === (tab.url ?? null) &&
+              known.title === (tab.title ?? null) &&
+              known.favicon === tab.favIconUrl
+                ? known
+                : {
+                    ...known,
+                    url: tab.url ?? null,
+                    title: tab.title ?? null,
+                    ...(tab.favIconUrl === undefined ? {} : { favicon: tab.favIconUrl }),
+                  },
+            ).pipe(
+              // Each page the tab loads starts without the badge, and unwatched.
+              Effect.andThen(change.status === "complete" ? state.get : Effect.succeed(null)),
+              Effect.flatMap((current) => {
+                const loaded = current?.tabs.find((known) => known.browserTabId === browserTabId);
+                return loaded === undefined
+                  ? Effect.void
+                  : Effect.andThen(tellSecrets(browserTabId, "watch"), drawHud(loaded.tabId));
+              }),
+            ),
+      ),
+      Effect.forkScoped,
+    );
+    yield* listen(api.tabs.onActivated).pipe(
+      Stream.runForEach(([{ tabId: browserTabId, windowId }]) =>
+        state.update((current) => {
+          const changed = (tab: AgentTab) =>
+            tab.windowId === windowId && tab.active !== (tab.browserTabId === browserTabId);
+          return current.tabs.some(changed)
+            ? {
+                ...current,
+                tabs: current.tabs.map((tab) =>
+                  changed(tab) ? { ...tab, active: !tab.active } : tab,
+                ),
+              }
+            : current;
+        }),
+      ),
+      Effect.forkScoped,
+    );
+
+    const focusTab = Effect.fn("Automation.focusTab")(
+      function* (tabId: string) {
+        const tab = (yield* state.get).tabs.find((candidate) => candidate.tabId === tabId);
+        if (tab === undefined) return;
+        const shown = yield* call("tabs.update", () =>
+          api.tabs.update(tab.browserTabId, { active: true }),
+        );
+        yield* call("windows.update", () => api.windows.update(shown.windowId, { focused: true }));
+      },
+      Effect.orElseSucceed(() => undefined),
+    );
+
+    const judge = (current: State, environment: PairedEnvironment, url: string) => {
+      const verdict = judgePage(url, {
+        controlBaseUrls: current.environments.map((paired) => paired.httpBaseUrl),
+        localNetwork: environment.localNetwork,
+      });
+      return verdict.allowed
+        ? Effect.succeed(verdict)
+        : Effect.fail(executionFailure(verdict.reason));
+    };
+
+    /**
+     * Waits for the user's answer unless this thread may already reach the page's site.
+     * Returns that site, or `null` for a blank page. Every thread asks, one with full access
+     * too: here an agent meets the user's own sessions, which its access to the environment's
+     * machine says nothing about.
+     */
+    const admit = Effect.fnUntraced(function* (
+      environment: PairedEnvironment,
+      request: PreviewAutomationRequest,
+      tabId: PreviewTabId,
+      url: string,
+    ) {
+      const { environmentId } = environment;
+      const { threadId } = request;
+      const { origin } = yield* judge(yield* state.get, environment, url);
+      if (origin === null) return origin;
+      const candidate: PendingApproval = {
+        approvalId: yield* random.uuidV4(),
+        environmentId,
+        threadId,
+        tabId,
+        origin,
+        url,
+        requestedAt: DateTime.formatIso(yield* DateTime.now),
+      };
+      const approval = yield* state.modify((current) => {
+        const allowed =
+          current.environments
+            .find((paired) => paired.environmentId === environmentId)
+            ?.allowedOrigins.includes(origin) === true ||
+          current.allowances.some(
+            (allowance) =>
+              allowance.environmentId === environmentId &&
+              allowance.threadId === threadId &&
+              allowance.origin === origin,
+          );
+        if (allowed) return [undefined, current] as const;
+        const asked = current.approvals.find(
+          (pending) =>
+            pending.environmentId === environmentId &&
+            pending.threadId === threadId &&
+            pending.origin === origin,
+        );
+        return asked === undefined
+          ? ([candidate, { ...current, approvals: [...current.approvals, candidate] }] as const)
+          : ([asked, current] as const);
+      });
+      if (approval === undefined) return origin;
+      const answer =
+        waiting.get(approval.approvalId) ?? (yield* Deferred.make<ExternalBrowserOriginDecision>());
+      waiting.set(approval.approvalId, answer);
+      const decision = yield* Deferred.await(answer).pipe(
+        Effect.timeoutOrElse({
+          duration: Math.max(1_000, request.timeoutMs - ANSWER_MARGIN_MS),
+          orElse: () =>
+            Effect.fail(
+              executionFailure(
+                `The user has not answered yet whether you may use ${origin}. They are asked in this thread and in the browser's T3 Code extension. Repeat the call to keep waiting.`,
+              ),
+            ),
+        }),
+      );
+      if (decision === "deny") return yield* executionFailure(`The user did not allow ${origin}.`);
+      return origin;
+    });
+
+    const decide = Effect.fnUntraced(function* (
+      approvalId: string,
+      decision: ExternalBrowserOriginDecision,
+      from?: EnvironmentId,
+    ) {
+      const decided = yield* state.modify((current) => {
+        const approval = current.approvals.find(
+          (pending) =>
+            pending.approvalId === approvalId &&
+            (from === undefined || pending.environmentId === from),
+        );
+        if (approval === undefined) return [false, current] as const;
+        const { environmentId, threadId, origin } = approval;
+        const next = {
+          ...current,
+          approvals: current.approvals.filter((pending) => pending !== approval),
+          allowances:
+            decision === "allow-thread"
+              ? [...current.allowances, { environmentId, threadId, origin }]
+              : current.allowances,
+          environments:
+            decision === "allow-always"
+              ? current.environments.map((paired) =>
+                  paired.environmentId === environmentId && !paired.allowedOrigins.includes(origin)
+                    ? { ...paired, allowedOrigins: [...paired.allowedOrigins, origin] }
+                    : paired,
+                )
+              : current.environments,
+        };
+        return [true, next] as const;
+      });
+      if (!decided) return;
+      const answer = waiting.get(approvalId);
+      waiting.delete(approvalId);
+      if (answer !== undefined) yield* Deferred.succeed(answer, decision);
+    });
+
+    /** Sends a tab to `url`, and with `waitForLoad` returns once the page has loaded. */
+    const load = Effect.fnUntraced(function* (
+      browserTabId: number,
+      url: string,
+      waitForLoad: boolean,
+    ) {
+      const addressOf = (tab: { readonly url?: string }) => tab.url || BLANK_PAGE;
+      const before = yield* call("tabs.get", () => api.tabs.get(browserTabId)).pipe(
+        Effect.map(addressOf),
+        Effect.mapError(fromApiError),
+      );
+      const loaded = yield* Deferred.make<void>();
+      let sawLoading = false;
+      // A new tab's own blank page, which Firefox may load only after the tab was sent on.
+      const stillBlank = (tab: { readonly url?: string }) =>
+        url !== BLANK_PAGE && addressOf(tab) === BLANK_PAGE;
+      // A tab reports "complete" for the page it is leaving too, so only one that follows a
+      // load, or shows another address, is this navigation's.
+      const arrived = (tab: { readonly url?: string; readonly status?: string }) =>
+        tab.status === "complete" &&
+        !stillBlank(tab) &&
+        (sawLoading || before === url || addressOf(tab) !== before);
+      // Listening before the load starts, so a page that loads at once is not missed.
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const listener = (
+            changedTabId: number,
+            change: { status?: string },
+            tab: { readonly url?: string; readonly status?: string },
+          ) => {
+            if (changedTabId !== browserTabId) return;
+            if (change.status === "loading") sawLoading = true;
+            if (change.status === "complete" && arrived(tab)) {
+              Deferred.doneUnsafe(loaded, Effect.void);
+            }
+          };
+          api.tabs.onUpdated.addListener(listener);
+          return listener;
+        }),
+        (listener) => Effect.sync(() => api.tabs.onUpdated.removeListener(listener)),
+      );
+      yield* call("tabs.update", () => api.tabs.update(browserTabId, { url })).pipe(
+        Effect.mapError(fromApiError),
+      );
+      if (!waitForLoad) return;
+      let idleWhileBlank = 0;
+      // A change within the same document, such as a new fragment, never reports a load. Nor
+      // does a download, or an answer with no page, ever take a new tab off its blank one.
+      const alreadyThere = call("tabs.get", () => api.tabs.get(browserTabId)).pipe(
+        Effect.map((tab) => {
+          idleWhileBlank = stillBlank(tab) && tab.status === "complete" ? idleWhileBlank + 1 : 0;
+          return idleWhileBlank >= 5 || (!sawLoading && arrived(tab));
+        }),
+        Effect.orElseSucceed(() => true),
+        Effect.repeat({ schedule: Schedule.spaced("500 millis"), until: (settled) => settled }),
+        Effect.delay("500 millis"),
+      );
+      yield* Effect.raceFirst(Deferred.await(loaded), alreadyThere);
+    }, Effect.scoped);
+
+    const statusOf = Effect.fnUntraced(function* (tab: AgentTab) {
+      const live = yield* browserTab(tab);
+      const current = yield* state.get;
+      return {
+        available: true,
+        visible: live.active,
+        tabId: tab.tabId,
+        url: live.url ?? null,
+        title: live.title ?? null,
+        loading: live.status === "loading",
+        dialog: Option.getOrNull(yield* engine.dialog(tab.browserTabId)),
+        tabs: tabsOf(current, tab.environmentId, tab.threadId).map((other) => ({
+          tabId: other.tabId,
+          url: other.url,
+          visible: other.active,
+        })),
+      };
+    });
+
+    const NO_TAB = {
+      available: true,
+      visible: false,
+      tabId: null,
+      url: null,
+      title: null,
+      loading: false,
+    };
+
+    /** The tab a request names, or the one its thread used last. */
+    const findTab = Effect.fnUntraced(function* (
+      environment: PairedEnvironment,
+      request: PreviewAutomationRequest,
+    ) {
+      const current = yield* state.get;
+      if (request.tabId === undefined) {
+        const own = tabsOf(current, environment.environmentId, request.threadId);
+        return own.reduce<AgentTab | undefined>(
+          (latest, tab) => (latest === undefined || tab.usedAtMs > latest.usedAtMs ? tab : latest),
+          undefined,
+        );
+      }
+      const tab = current.tabs.find((candidate) => candidate.tabId === request.tabId);
+      if (takenBack.has(request.tabId)) return yield* executionFailure(TAKEN_BACK);
+      if (tab === undefined || tab.environmentId !== environment.environmentId) {
+        return yield* tabNotFound(`This browser has no tab ${request.tabId}.`);
+      }
+      // The first thread to name a tab the user handed over takes it, with the site it showed.
+      const owner =
+        tab.threadId ??
+        (yield* state.modify((now) => {
+          const offered = now.tabs.find((candidate) => candidate.tabId === tab.tabId);
+          if (offered === undefined || offered.threadId !== null) {
+            return [offered?.threadId ?? null, now] as const;
+          }
+          const { environmentId, handedOrigin: origin } = offered;
+          const { threadId } = request;
+          return [
+            threadId,
+            {
+              ...now,
+              tabs: now.tabs.map((known) => (known === offered ? { ...known, threadId } : known)),
+              allowances:
+                origin === undefined
+                  ? now.allowances
+                  : [...now.allowances, { environmentId, threadId, origin }],
+            },
+          ] as const;
+        }));
+      if (tab.threadId === null && owner === request.threadId) yield* drawHud(tab.tabId);
+      if (owner !== request.threadId) {
+        return yield* new AutomationFailure({
+          tag: "PreviewAutomationControlInterruptedError",
+          message: "That tab belongs to another thread.",
+          detail: "agentMismatch",
+        });
+      }
+      return { ...tab, threadId: owner };
+    });
+
+    /** Fails for a tab that was stopped or let go, however far a request had got with it. */
+    const unlessStopped = Effect.fnUntraced(function* (tabId: string) {
+      const tab = (yield* state.get).tabs.find((candidate) => candidate.tabId === tabId);
+      if (tab === undefined) {
+        return yield* executionFailure(takenBack.has(tabId) ? TAKEN_BACK : CLOSED);
+      }
+      if (tab.stopped !== undefined) return yield* executionFailure(tab.stopped);
+    });
+
+    /** The page in the request's tab, once its thread may act on it. */
+    const enter = Effect.fnUntraced(function* (
+      environment: PairedEnvironment,
+      request: PreviewAutomationRequest,
+      tab: AgentTab,
+    ) {
+      yield* unlessStopped(tab.tabId);
+      yield* unlessWithUser(tab.tabId);
+      // The page may have gone somewhere new on its own since the thread was last admitted.
+      const live = yield* browserTab(tab);
+      // A browser that will not say where the tab is gets no benefit of the doubt.
+      if (live.url === undefined) return yield* executionFailure("The tab's address is unknown.");
+      // An empty address is a tab that has loaded nothing yet.
+      const origin = yield* admit(environment, request, tab.tabId, live.url || BLANK_PAGE);
+      // Saved only when the thread turns to another of its tabs, not on every action.
+      const others = tabsOf(yield* state.get, tab.environmentId, tab.threadId);
+      if (others.some((other) => other.usedAtMs > tab.usedAtMs)) {
+        const now = yield* Clock.currentTimeMillis;
+        yield* patchTab(tab.browserTabId, (known) => ({ ...known, usedAtMs: now }));
+      }
+      // The page can leave between that check and the action, so the action carries the site.
+      return { tabId: tab.browserTabId, origin: origin ?? OPAQUE_ORIGIN } satisfies PageTarget;
+    });
+
+    const navigate = Effect.fnUntraced(function* (
+      environment: PairedEnvironment,
+      request: PreviewAutomationRequest,
+      tab: AgentTab,
+      rawUrl: string,
+      waitForLoad: boolean,
+    ) {
+      yield* unlessStopped(tab.tabId);
+      yield* unlessWithUser(tab.tabId);
+      const { url } = yield* judge(yield* state.get, environment, rawUrl);
+      yield* admit(environment, request, tab.tabId, url);
+      yield* load(tab.browserTabId, url, waitForLoad);
+      // The page that answered may be one that stops the tab.
+      yield* unlessStopped(tab.tabId);
+    });
+
+    /** Keeps the tab off this machine and its network, or fails. */
+    const protect = Effect.fnUntraced(function* (browserTabId: number) {
+      const ruled = yield* setProtected(browserTabId, true).pipe(Effect.mapError(fromApiError));
+      if (!ruled) return yield* executionFailure(CANNOT_SERVE);
+      yield* watch(browserTabId);
+    });
+
+    const open = Effect.fnUntraced(function* (
+      environment: PairedEnvironment,
+      request: PreviewAutomationRequest,
+    ) {
+      const input = yield* inputs.open(request.input);
+      const show = input.open ?? input.show ?? true;
+      const existing =
+        input.reuseExistingTab === false ? undefined : yield* findTab(environment, request);
+      if (existing !== undefined) {
+        if (input.url !== undefined) {
+          yield* holding(
+            existing,
+            request,
+            navigate(environment, request, existing, input.url, true),
+          );
+        }
+        if (show) yield* focusTab(existing.tabId);
+        return existing;
+      }
+      const tabId = PreviewTabId.make(`ext:${(yield* random.uuidV4()).slice(0, 8)}`);
+      const { url } = yield* judge(yield* state.get, environment, input.url ?? BLANK_PAGE);
+      // Asked before the tab exists, so a refused site never opens one.
+      yield* admit(environment, request, tabId, url);
+      // Opened blank and tracked only once protected: a tab this thread can find again is
+      // one whose rules are in place. Not interruptible, so a timeout cannot strand it between.
+      const tab = yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const created = yield* call("tabs.create", () =>
+            api.tabs.create({ url: BLANK_PAGE, active: show }),
+          ).pipe(Effect.mapError(fromApiError));
+          const browserTabId = created.id;
+          if (browserTabId === undefined) return yield* executionFailure("The tab has no id.");
+          if (!environment.localNetwork) {
+            yield* protect(browserTabId).pipe(
+              Effect.tapError(() =>
+                call("tabs.remove", () => api.tabs.remove(browserTabId)).pipe(Effect.ignore),
+              ),
+            );
+          }
+          const opened: AgentTab = {
+            tabId,
+            browserTabId,
+            windowId: created.windowId,
+            environmentId: environment.environmentId,
+            threadId: request.threadId,
+            handedOver: false,
+            url: null,
+            title: null,
+            active: created.active,
+            usedAtMs: yield* Clock.currentTimeMillis,
+            hudNonce: yield* random.uuidV4(),
+          };
+          yield* state.update((current) => ({ ...current, tabs: [...current.tabs, opened] }));
+          return opened;
+        }),
+      );
+      const { browserTabId } = tab;
+      // A new tab may still be committing its blank page, and a load sent before that races it.
+      const settled = call("tabs.get", () => api.tabs.get(browserTabId)).pipe(
+        Effect.repeat({
+          schedule: Schedule.spaced("50 millis"),
+          until: (created) => created.status !== "loading",
+        }),
+        Effect.timeoutOrElse({ duration: "2 seconds", orElse: () => Effect.void }),
+        Effect.ignore,
+      );
+      yield* holding(
+        tab,
+        request,
+        settled.pipe(
+          Effect.andThen(url === BLANK_PAGE ? Effect.void : load(browserTabId, url, true)),
+          Effect.andThen(unlessStopped(tabId)),
+        ),
+      );
+      return tab;
+    });
+
+    // Untraced: the last step of letting a tab go, under its caller's span.
+    const release = Effect.fnUntraced(function* (tab: AgentTab) {
+      yield* forget(tab.tabId, TAKEN_BACK);
+      yield* tellSecrets(tab.browserTabId, "leave");
+      yield* hud(tab.browserTabId, { kind: "remove" });
+    });
+
+    const closeTab = Effect.fn("Automation.closeTab")(function* (tabId: string) {
+      const tab = (yield* state.get).tabs.find((candidate) => candidate.tabId === tabId);
+      if (tab === undefined) return;
+      // A tab the user handed over is theirs to close: it is let go of and stays open.
+      if (tab.handedOver) return yield* release(tab);
+      yield* call("tabs.remove", () => api.tabs.remove(tab.browserTabId)).pipe(Effect.ignore);
+      yield* forget(tabId);
+    });
+
+    const takeBack = Effect.fn("Automation.takeBack")(function* (tabId: string) {
+      const tab = (yield* state.get).tabs.find((candidate) => candidate.tabId === tabId);
+      if (tab === undefined) return;
+      takenBack.add(tabId);
+      yield* release(tab);
+    });
+
+    const handBack = Effect.fn("Automation.handBack")(function* (tabId: string) {
+      const tab = (yield* state.get).tabs.find((candidate) => candidate.tabId === tabId);
+      if (tab === undefined || !withUser(tab)) return;
+      // Kept until the agent hears of it: its request may have ended while the user was busy.
+      yield* patchTab(tab.browserTabId, (known) =>
+        known.handoff === undefined
+          ? known
+          : { ...known, handoff: { ...known.handoff, returned: true } },
+      );
+      const waiting = handBacks.get(tabId);
+      handBacks.delete(tabId);
+      if (waiting !== undefined) yield* Deferred.succeed(waiting, undefined);
+      yield* drawHud(tabId);
+    });
+
+    const endHandoff = (tab: AgentTab) =>
+      patchTab(tab.browserTabId, ({ handoff: _handoff, ...known }) => known);
+
+    /** Fails while the user has the tab. An agent that acts again has heard they gave it back. */
+    const unlessWithUser = Effect.fnUntraced(function* (tabId: string) {
+      const tab = (yield* state.get).tabs.find((candidate) => candidate.tabId === tabId);
+      if (tab?.handoff === undefined) return;
+      if (!tab.handoff.returned) return yield* executionFailure(lentFor(tab.handoff.reason));
+      yield* endHandoff(tab);
+    });
+
+    /** Gives the tab to the user and waits, for no longer than the request has, to get it back. */
+    const handoff = Effect.fnUntraced(function* (tab: AgentTab, reason: string, timeoutMs: number) {
+      const known = (yield* state.get).tabs.find((candidate) => candidate.tabId === tab.tabId);
+      let resumed = known?.handoff?.returned === true;
+      if (!resumed) {
+        const waiting = handBacks.get(tab.tabId) ?? Deferred.makeUnsafe<void>();
+        handBacks.set(tab.tabId, waiting);
+        yield* patchTab(tab.browserTabId, (current) => ({
+          ...current,
+          handoff: { reason, returned: false },
+        }));
+        // The user is about to act there, so nothing the agent had begun may go on under them.
+        yield* endWork(tab.tabId, lentFor(reason), "handoff");
+        yield* drawHud(tab.tabId);
+        // Shown once: a user who went elsewhere meanwhile is not pulled back by each repeat.
+        if (known?.handoff === undefined) yield* focusTab(tab.tabId);
+        resumed = yield* Deferred.await(waiting).pipe(
+          Effect.as(true),
+          // The form they sign in with may come late, or in a frame of its own.
+          Effect.raceFirst(
+            Effect.forever(Effect.delay(secrets(tab.browserTabId, "watch"), "1 second")),
+          ),
+          Effect.timeoutOrElse({
+            duration: Math.max(1_000, timeoutMs - ANSWER_MARGIN_MS),
+            orElse: () => Effect.succeed(false),
+          }),
+        );
+      }
+      if (resumed) {
+        yield* endHandoff(tab);
+        yield* drawHud(tab.tabId);
+      }
+      const live = yield* browserTab(tab);
+      return {
+        resumed,
+        tabId: tab.tabId,
+        url: live.url ?? null,
+        title: live.title ?? null,
+        ...(resumed
+          ? {}
+          : {
+              message:
+                "The user has not handed the tab back yet. Repeat the handoff to keep waiting.",
+            }),
+      };
+    });
+
+    const handOver = Effect.fn("Automation.handOver")(function* (environmentId: EnvironmentId) {
+      const current = yield* state.get;
+      const environment = current.environments.find(
+        (paired) => paired.environmentId === environmentId,
+      );
+      if (environment === undefined) return yield* executionFailure("Not paired.");
+      if (!canServe(environment, api)) return yield* executionFailure(CANNOT_SERVE);
+      const [active] = yield* call("tabs.query", () =>
+        api.tabs.query({ active: true, lastFocusedWindow: true }),
+      ).pipe(Effect.mapError(fromApiError));
+      const verdict = judgeHandOver(current, environment, active);
+      const browserTabId = active?.id;
+      if (!verdict.allowed) return yield* executionFailure(verdict.reason);
+      if (active === undefined || browserTabId === undefined || verdict.origin === null) return;
+      if (!environment.localNetwork) yield* protect(browserTabId);
+      const tabId = PreviewTabId.make(`ext:${(yield* random.uuidV4()).slice(0, 8)}`);
+      const handed: AgentTab = {
+        tabId,
+        browserTabId,
+        windowId: active.windowId,
+        environmentId,
+        threadId: null,
+        handedOver: true,
+        handedOrigin: verdict.origin,
+        url: active.url ?? null,
+        title: active.title ?? null,
+        ...(active.favIconUrl === undefined ? {} : { favicon: active.favIconUrl }),
+        active: active.active,
+        usedAtMs: yield* Clock.currentTimeMillis,
+        hudNonce: yield* random.uuidV4(),
+      };
+      yield* state.update((now) =>
+        now.tabs.some((known) => known.browserTabId === browserTabId)
+          ? now
+          : { ...now, tabs: [...now.tabs, handed] },
+      );
+      yield* tellSecrets(browserTabId, "watch");
+      yield* drawHud(tabId);
+    });
+
+    // Only the badge this worker drew in that very tab knows the tab's nonce, and the browser
+    // names the tab a message came from, so no page can take a tab back or name another's.
+    yield* listen(pageMessages).pipe(
+      Stream.runForEach(([message, sender]) => {
+        const asked = decodeHudMessage(message);
+        if (sender.id !== api.runtime.id || Option.isNone(asked)) return Effect.void;
+        return Effect.flatMap(state.get, (current) => {
+          const tab = current.tabs.find(
+            (candidate) =>
+              candidate.browserTabId === sender.tab?.id && candidate.hudNonce === asked.value.nonce,
+          );
+          if (tab === undefined) return Effect.void;
+          return asked.value.type === HUD_TAKE_BACK ? takeBack(tab.tabId) : handBack(tab.tabId);
+        });
+      }),
+      Effect.forkScoped,
+    );
+
+    /** An element's centre, waiting as a person would for a page that is still drawing it. */
+    const locate = (page: PageTarget, target: ElementTarget, timeoutMs: number | undefined) =>
+      engine.run(page, { kind: "locate", target }).pipe(
+        Effect.retry({ schedule: POLL, while: isNotFound }),
+        Effect.timeoutOrElse({
+          duration: timeoutMs ?? DEFAULT_ACTION_TIMEOUT_MS,
+          orElse: () =>
+            Effect.fail(
+              new AutomationFailure({
+                tag: "PreviewAutomationTimeoutError",
+                message: "No such element appeared in time.",
+              }),
+            ),
+        }),
+        Effect.map((found) => ({ x: found.x ?? 0, y: found.y ?? 0 })),
+      );
+
+    const point = (
+      page: PageTarget,
+      input: ElementTarget & {
+        readonly x?: number | undefined;
+        readonly y?: number | undefined;
+        readonly timeoutMs?: number | undefined;
+      },
+    ) =>
+      input.x !== undefined && input.y !== undefined
+        ? Effect.succeed({ x: input.x, y: input.y })
+        : locate(page, input, input.timeoutMs);
+
+    const act = Effect.fnUntraced(function* (
+      request: PreviewAutomationRequest,
+      tab: AgentTab,
+      page: PageTarget,
+    ): Effect.fn.Return<{ readonly result: unknown; readonly url?: string }, AutomationFailure> {
+      // Untraced: the last step of a request that has its own span.
+      const acted = Effect.fnUntraced(function* (tab: AgentTab, result: object = {}) {
+        const live = yield* browserTab(tab);
+        return { result, ...(live.url === undefined ? {} : { url: live.url }) };
+      });
+      const { browserTabId } = tab;
+      switch (request.operation) {
+        case "snapshot": {
+          const input = yield* inputs.snapshot(request.input);
+          const wantsPixels = input.pixelsRequired !== false || input.fullScreenshot === true;
+          const { seen, covered } = yield* withSecretsCovered(
+            browserTabId,
+            Effect.gen(function* () {
+              const read = yield* engine.run(page, { kind: "snapshot" });
+              const size = { width: read.width, height: read.height };
+              // A capture that cannot be taken, as in a browser that captures only what its
+              // window shows, leaves the picture out; what was read of the page still answers.
+              const screenshot = wantsPixels
+                ? yield* unseen(browserTabId, engine.screenshot(page, read)).pipe(
+                    Effect.orElseSucceed(() => size),
+                  )
+                : size;
+              return { read, size, screenshot };
+            }),
+          );
+          const { read, size, screenshot } = seen;
+          const live = yield* browserTab(tab);
+          return {
+            result: {
+              url: read.url,
+              title: read.title,
+              loading: live.status === "loading",
+              visibleText: read.visibleText ?? "",
+              accessibilityTree: read.accessibilityTree ?? "",
+              consoleEntries: [],
+              networkEntries: [],
+              actionTimeline: [],
+              screenshot: covered ? screenshot : size,
+            },
+          };
+        }
+        case "click": {
+          const input = yield* inputs.click(request.input);
+          const at = yield* point(page, input);
+          yield* unseen(
+            browserTabId,
+            engine.pointer(page, {
+              action: "click",
+              ...at,
+              button: input.button ?? "left",
+              clickCount: input.clickCount ?? 1,
+            }),
+          );
+          return yield* acted(tab);
+        }
+        case "hover": {
+          const input = yield* inputs.hover(request.input);
+          const at = yield* point(page, input);
+          yield* unseen(
+            browserTabId,
+            engine.pointer(page, { action: "hover", ...at, button: "left", clickCount: 0 }),
+          );
+          return yield* acted(tab);
+        }
+        case "type": {
+          const input = yield* inputs.type(request.input);
+          const { target } = elementTarget(input);
+          if (target !== undefined) yield* locate(page, target, input.timeoutMs);
+          yield* engine
+            .run(page, {
+              kind: "focus",
+              ...elementTarget(input),
+              clear: input.clear === true,
+            })
+            .pipe(
+              Effect.mapError((failure) =>
+                failure.tag === "PreviewAutomationTargetNotEditableError"
+                  ? new AutomationFailure({
+                      ...failure,
+                      detail: {
+                        selectorKind:
+                          input.locator !== undefined
+                            ? "locator"
+                            : input.selector !== undefined
+                              ? "selector"
+                              : "focused-element",
+                        selectorLength: (input.locator ?? input.selector ?? "").length,
+                      },
+                    })
+                  : failure,
+              ),
+            );
+          if (input.text !== "") yield* engine.insertText(page, input.text);
+          return yield* acted(tab);
+        }
+        case "press": {
+          const input = yield* inputs.press(request.input);
+          // Hidden, the badge's button takes no focus, so no key the agent sends can press it.
+          yield* unseen(browserTabId, engine.press(page, input.key, input.modifiers ?? []));
+          return yield* acted(tab);
+        }
+        case "scroll": {
+          const input = yield* inputs.scroll(request.input);
+          yield* engine.run(page, {
+            kind: "scroll",
+            ...elementTarget(input),
+            deltaX: input.deltaX ?? 0,
+            deltaY: input.deltaY ?? 0,
+          });
+          return yield* acted(tab);
+        }
+        case "select": {
+          const input = yield* inputs.select(request.input);
+          const target = { locator: input.locator, selector: input.selector };
+          yield* locate(page, target, input.timeoutMs);
+          const chosen = yield* engine.run(page, {
+            kind: "select",
+            target,
+            values: input.values,
+          });
+          return yield* acted(tab, { selected: chosen.selected ?? [] });
+        }
+        case "waitFor": {
+          const input = yield* inputs.waitFor(request.input);
+          yield* engine
+            .run(page, {
+              kind: "waitFor",
+              ...elementTarget(input),
+              ...(input.text === undefined ? {} : { text: input.text }),
+              ...(input.urlIncludes === undefined ? {} : { urlIncludes: input.urlIncludes }),
+            })
+            .pipe(
+              // A page that is navigating cannot answer; it is asked again.
+              Effect.map((answer) => answer.matched === true),
+              Effect.catchIf(
+                (failure) => failure.tag === "PreviewAutomationExecutionError" && !isMoved(failure),
+                () => Effect.succeed(false),
+              ),
+              Effect.repeat({ schedule: POLL, until: (matched) => matched }),
+              Effect.timeoutOrElse({
+                duration: input.timeoutMs ?? DEFAULT_ACTION_TIMEOUT_MS,
+                orElse: () =>
+                  Effect.fail(
+                    new AutomationFailure({
+                      tag: "PreviewAutomationTimeoutError",
+                      message: "The page did not reach that state in time.",
+                    }),
+                  ),
+              }),
+            );
+          return yield* acted(tab);
+        }
+        case "setColorScheme": {
+          const input = yield* inputs.setColorScheme(request.input);
+          yield* engine.setColorScheme(browserTabId, input.colorScheme);
+          return { result: { tabId: tab.tabId, colorScheme: input.colorScheme } };
+        }
+        case "dialog": {
+          const input = yield* inputs.dialog(request.input);
+          yield* engine.answerDialog(browserTabId, input.accept, input.promptText);
+          return { result: yield* statusOf(tab) };
+        }
+        default:
+          return yield* executionFailure(`This browser cannot ${request.operation}.`);
+      }
+    });
+
+    const run = Effect.fnUntraced(function* (
+      environment: PairedEnvironment,
+      request: PreviewAutomationRequest,
+    ): Effect.fn.Return<{ readonly result: unknown; readonly url?: string }, AutomationFailure> {
+      if (!engine.operations.includes(request.operation)) {
+        return yield* executionFailure(`This browser cannot ${request.operation}.`);
+      }
+      switch (request.operation) {
+        case "status": {
+          const tab = yield* findTab(environment, request);
+          return { result: tab === undefined ? NO_TAB : yield* statusOf(tab) };
+        }
+        case "open":
+          return { result: yield* statusOf(yield* open(environment, request)) };
+        case "navigate": {
+          const input = yield* inputs.navigate(request.input);
+          const tab = yield* findTab(environment, request);
+          if (tab === undefined) return yield* tabNotFound("This thread has no tab to navigate.");
+          if (input.url === undefined) {
+            return yield* executionFailure("This browser opens an address, not a port elsewhere.");
+          }
+          const { url, readiness } = input;
+          yield* holding(
+            tab,
+            request,
+            working(tab, request, navigate(environment, request, tab, url, readiness !== "none")),
+          );
+          return { result: yield* statusOf(tab) };
+        }
+        case "close": {
+          const tab = yield* findTab(environment, request);
+          if (tab === undefined) return { result: {} };
+          yield* unlessWithUser(tab.tabId);
+          yield* closeTab(tab.tabId);
+          return { result: {} };
+        }
+        case "handoff": {
+          const input = yield* inputs.handoff(request.input);
+          const tab = yield* findTab(environment, request);
+          if (tab === undefined) return yield* tabNotFound("This thread has no tab to hand over.");
+          return {
+            result: yield* holding(
+              tab,
+              request,
+              unlessStopped(tab.tabId).pipe(
+                Effect.andThen(handoff(tab, input.reason, request.timeoutMs)),
+              ),
+            ),
+          };
+        }
+        default:
+      }
+
+      const tab = yield* findTab(environment, request);
+      if (tab === undefined) {
+        return yield* tabNotFound("This thread has no tab in this browser. Open one first.");
+      }
+      return yield* holding(
+        tab,
+        request,
+        enter(environment, request, tab).pipe(
+          Effect.flatMap((page) => {
+            const acting = working(tab, request, act(request, tab, page));
+            return INPUTS.has(request.operation) ? inputTurns.withLock(tab.tabId, acting) : acting;
+          }),
+          // What was read may be of a page that stopped the tab while this ran.
+          Effect.tap(unlessStopped(tab.tabId)),
+        ),
+      );
+    });
+
+    const execute = Effect.fn("Automation.execute")(
+      function* (environmentId: EnvironmentId, request: PreviewAutomationRequest) {
+        const environment = (yield* state.get).environments.find(
+          (paired) => paired.environmentId === environmentId,
+        );
+        if (environment === undefined) return yield* executionFailure("Not paired.");
+        if (!canServe(environment, api)) return yield* executionFailure(CANNOT_SERVE);
+        return yield* run(environment, request);
+      },
+      (ran, _environmentId, request) =>
+        ran.pipe(
+          Effect.timeoutOrElse({
+            duration: request.timeoutMs,
+            orElse: () =>
+              Effect.fail(
+                new AutomationFailure({
+                  tag: "PreviewAutomationTimeoutError",
+                  message: `${request.operation} did not finish in time.`,
+                  detail: { timeoutMs: request.timeoutMs },
+                }),
+              ),
+          }),
+          Effect.catchDefect((defect) => Effect.fail(executionFailure(String(defect)))),
+          Effect.match({
+            onSuccess: ({ result, url }): Response => ({
+              type: "response",
+              requestId: request.requestId,
+              ok: true,
+              result,
+              ...(url === undefined ? {} : { url }),
+            }),
+            onFailure: (failure): Response => ({
+              type: "response",
+              requestId: request.requestId,
+              ok: false,
+              error: {
+                _tag: failure.tag,
+                message: failure.message,
+                ...(failure.detail === undefined ? {} : { detail: failure.detail }),
+              },
+            }),
+          }),
+        ),
+    );
+
+    return Automation.of({
+      execute,
+      decide,
+      focusTab,
+      closeTab,
+      takeBack,
+      handBack,
+      handOver,
+      closeEnvironment: Effect.fn("Automation.closeEnvironment")(function* (environmentId) {
+        const { tabs } = yield* state.get;
+        yield* Effect.forEach(
+          tabs.filter((tab) => tab.environmentId === environmentId),
+          (tab) => closeTab(tab.tabId),
+          { discard: true },
+        );
+      }),
+    });
+  }),
+);

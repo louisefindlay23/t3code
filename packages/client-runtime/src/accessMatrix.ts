@@ -8,6 +8,7 @@ import {
   type AuthClientMetadata,
   type AuthSessionState,
   AuthTerminalOperateScope,
+  AuthBrowserHostServeScope,
   sessionGrantsScope,
 } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -502,7 +503,13 @@ export function buildAccessClientRows(
   const rows = [...groups.values()].map(({ key, kind, proofKey, places }): AccessClientRow => {
     const best = latestPlace(places);
     const linked = linkedMachine(kind, places);
+    const extension = places.some(({ sessions }) =>
+      sessions.some(({ scopes }) => scopes.includes(AuthBrowserHostServeScope)),
+    )
+      ? resolve(msg("Browser extension"))
+      : null;
     const limited =
+      extension === null &&
       places.some(({ sessions }) => sessions.length > 0) &&
       places.every(({ sessions }) => !sessions.some(canOperate));
     const marks = [
@@ -511,6 +518,7 @@ export function buildAccessClientRows(
         : kind === "sessions" && places.length > 1
           ? [sessionCount(places.length, resolve)]
           : []),
+      ...(extension === null ? [] : [extension]),
       ...(limited ? [resolve(msg({ context: "a client with few permissions" })`Limited`)] : []),
     ];
     const has = new Set(places.map(({ environment }) => environment.environmentId));
@@ -535,6 +543,7 @@ export function buildAccessClientRows(
                 tone: "muted",
                 text: [
                   ...(linked === null ? [] : [marks[0]!]),
+                  ...(extension === null ? [] : [extension]),
                   activityLabel(best, nowMs, resolve),
                   ...(limited ? [marks.at(-1)!] : []),
                 ].join(" · "),
