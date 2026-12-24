@@ -2,7 +2,7 @@
 
 Agents can open pages in a browser you already use, instead of the [built-in browser](./browser.md). The page loads with that browser's sign-ins and extensions in a tab you can see. Chrome and other Chromium browsers (Edge, Brave, Arc), Firefox (and Zen), and Safari are supported through the T3 Code extension.
 
-Agent tabs are tabs the agent opened, and tabs you [hand over](#hand-one-of-your-tabs-to-an-agent). It cannot see or touch your other tabs.
+Agent tabs are tabs the agent opened, and tabs you [hand over](#hand-one-of-your-tabs-to-an-agent). It cannot see or touch your other tabs. It reads a page and uses it by clicking and typing, but cannot run scripts of its own there. What is in a password or one-time code field is left out of the text it reads. Its screenshots show the page as you would see it, so a password you have chosen to show is in them.
 
 ## Install the extension
 
@@ -54,9 +54,7 @@ To let an agent work in a page you already have open, with what you have typed a
 
 ## Approve sites
 
-On a supervised thread, the first time an agent wants to open a site in your browser, T3 Code asks. **Allow** lets the thread use that site; **Deny** refuses it. You can answer above the composer in the thread, in the extension's popup, or in the mobile app, so an agent is not left waiting while you are away from your desk.
-
-A thread with full access is not asked about: its agent opens public sites in your browser without asking. Your local network still follows the switch below.
+The first time an agent wants to open a site in your browser, T3 Code asks, on a thread with full access too. **Allow** lets the thread use that site; **Deny** refuses it. You can answer above the composer in the thread, in the extension's popup, or in the mobile app, so an agent is not left waiting while you are away from your desk.
 
 To take back an **Always allow** answer, open the extension's popup, open **Sites always allowed** under the environment, and remove the site there.
 

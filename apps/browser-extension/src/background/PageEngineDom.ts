@@ -15,33 +15,6 @@ import {
 } from "./PageEngine.ts";
 import { call, type WebExtensionApi } from "./WebExtension.ts";
 
-interface EvaluateOutcome {
-  readonly ok: boolean;
-  readonly value?: unknown;
-  readonly error?: string;
-  readonly moved?: boolean;
-}
-
-// Runs in the page's own world, where the page's content security policy decides whether a
-// string may run as script. Self-contained, as `pageAgent` is.
-async function evaluateInPage(expression: string, origin: string): Promise<EvaluateOutcome> {
-  if (location.origin !== origin) return { ok: false, moved: true };
-  try {
-    const AsyncFunction = (async () => undefined).constructor as new (
-      body: string,
-    ) => () => Promise<unknown>;
-    let run: () => Promise<unknown>;
-    try {
-      run = new AsyncFunction(`return (${expression}\n);`);
-    } catch {
-      run = new AsyncFunction(expression);
-    }
-    return { ok: true, value: await run() };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
-  }
-}
-
 const originOf = (url: string | undefined) => {
   if (url === undefined) return undefined;
   if (url === "" || !URL.canParse(url)) return OPAQUE_ORIGIN;
@@ -55,9 +28,17 @@ const unsupported = (what: string) =>
 export const layer = (api: WebExtensionApi) => {
   // Untraced, here and below: each is one step of a request that has its own span.
   const run = Effect.fnUntraced(function* (page: PageTarget, command: PageCommand) {
+    const target = { tabId: page.tabId };
+    // The browser keeps a script back until the page has loaded, and nothing recalls it from
+    // there: a click would land even in a tab the user had taken back by then. So a script that
+    // does nothing waits for the page, and the command goes in after it, to run at once.
+    yield* call("scripting.executeScript", () =>
+      api.scripting.executeScript({ target, func: () => undefined, args: [] }),
+    ).pipe(Effect.mapError(fromApiError));
     const [frame] = yield* call("scripting.executeScript", () =>
       api.scripting.executeScript({
-        target: { tabId: page.tabId },
+        target,
+        injectImmediately: true,
         func: pageAgent as (...args: Array<never>) => unknown,
         args: [command, page.origin],
       }),
@@ -101,21 +82,6 @@ export const layer = (api: WebExtensionApi) => {
         // The tab is the agent's own, so only the site can have changed under the capture.
         if (before === undefined || (yield* address(page)) !== before) return yield* movedFailure;
         return yield* toScreenshot(dataUrl.slice(dataUrl.indexOf(",") + 1), size);
-      }),
-      evaluate: Effect.fnUntraced(function* (page, expression) {
-        const [frame] = yield* call("scripting.executeScript", () =>
-          api.scripting.executeScript({
-            target: { tabId: page.tabId },
-            world: "MAIN",
-            func: evaluateInPage as (...args: Array<never>) => unknown,
-            args: [expression, page.origin],
-          }),
-        ).pipe(Effect.mapError(fromApiError));
-        const outcome = frame?.result as EvaluateOutcome | undefined;
-        if (outcome === undefined) return yield* executionFailure("The page did not answer.");
-        if (outcome.moved === true) return yield* movedFailure;
-        if (!outcome.ok) return yield* executionFailure(outcome.error ?? "The script threw.");
-        return outcome.value ?? null;
       }),
       setColorScheme: Effect.fnUntraced(function* () {
         return yield* unsupported("emulate a colour scheme");

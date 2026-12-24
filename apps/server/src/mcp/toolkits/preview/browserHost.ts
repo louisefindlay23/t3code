@@ -5,7 +5,6 @@ import {
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import type { PreviewTabId } from "@t3tools/contracts/preview";
 import type { BrowserNavigationTarget } from "@t3tools/contracts/previewAutomation";
-import { isRuntimeModeAbove } from "@t3tools/contracts/providerPolicy";
 import { isLoopbackHost, normalizePreviewUrl } from "@t3tools/shared/preview";
 import * as Effect from "effect/Effect";
 
@@ -28,7 +27,6 @@ export type PreviewHost =
   | {
       readonly kind: "external";
       readonly clientId: string;
-      readonly autoAllowOrigins: boolean;
       /** Reached through a tab the user handed over, which makes this browser the thread's. */
       readonly handed?: true;
     };
@@ -85,26 +83,19 @@ const useBuiltin = `pass browserHostId="${BUILTIN_BROWSER_HOST_ID}" to preview_o
  */
 export const externalBrowserAccess = Effect.fn("PreviewToolkit.externalBrowserAccess")(
   function* (scope: McpInvocationContext.McpThreadInvocationScope) {
-    if (scope.client !== undefined) return undefined;
+    if (scope.client !== undefined) return false;
     const { threadId } = scope.thread;
     const threads = yield* ThreadManagementService.ThreadManagementService;
     const shell = yield* threads.getThreadShell(threadId);
-    if (
-      shell === null ||
-      shell.activeRunId === null ||
-      shell.workflowRun !== undefined ||
-      (shell.linkOrigin !== undefined && shell.linkOrigin.adopted !== true) ||
-      ((yield* runPromptOrigin(threadId, shell.activeRunId)) ?? "scheduled") === "scheduled"
-    ) {
-      return undefined;
-    }
-    return {
-      autoAllowOrigins:
-        shell.runtimeMode === "full-access" &&
-        !isRuntimeModeAbove(shell.runtimeMode, scope.runtimeModeCeiling),
-    };
+    return (
+      shell !== null &&
+      shell.activeRunId !== null &&
+      shell.workflowRun === undefined &&
+      (shell.linkOrigin === undefined || shell.linkOrigin.adopted === true) &&
+      ((yield* runPromptOrigin(threadId, shell.activeRunId)) ?? "scheduled") !== "scheduled"
+    );
   },
-  Effect.orElseSucceed(() => undefined),
+  Effect.orElseSucceed(() => false),
 );
 
 type ExternalBrowserAccess = ReturnType<typeof externalBrowserAccess>;
@@ -125,7 +116,7 @@ export const listExternalHostsFor = Effect.fn("PreviewToolkit.listExternalHostsF
       return [offered.length === 0 ? host : { ...host, handedTabs: offered }];
     },
   );
-  return hosts.length > 0 && (yield* access) !== undefined ? hosts : [];
+  return hosts.length > 0 && (yield* access) ? hosts : [];
 });
 
 /**
@@ -152,7 +143,7 @@ export const resolvePreviewHost = Effect.fn("PreviewToolkit.resolvePreviewHost")
   // Any turn may use the built-in preview for a call. Only one that could have used the user's
   // browser decides where the thread goes next, so an automatic turn cannot undo their choice.
   if (input.browserHostId === BUILTIN_BROWSER_HOST_ID) {
-    return (yield* readAccess) === undefined ? BUILTIN : { kind: "builtin", chosen: true };
+    return (yield* readAccess) ? { kind: "builtin", chosen: true } : BUILTIN;
   }
   const broker = yield* PreviewAutomationBroker.PreviewAutomationBroker;
   const followsBinding = input.tabId === undefined || isExternalBrowserTabId(input.tabId);
@@ -180,8 +171,7 @@ export const resolvePreviewHost = Effect.fn("PreviewToolkit.resolvePreviewHost")
 
   const hosts = yield* broker.listExternalHosts(scope.environmentId);
   if (chosen === null && hosts.length === 0) return BUILTIN;
-  const access = yield* readAccess;
-  if (access === undefined) {
+  if (!(yield* readAccess)) {
     // Only the default may quietly become the built-in preview. A browser the agent named or
     // the thread is bound to is the user's choice, and this turn does not get a different one.
     if (chosen === null) return BUILTIN;
@@ -201,9 +191,7 @@ export const resolvePreviewHost = Effect.fn("PreviewToolkit.resolvePreviewHost")
         message: `Several of the user's browsers are connected: ${describeHosts(able)}. Ask the user which one to use, then call preview_open with its browserHostId, or ${useBuiltin}.`,
       });
     }
-    return able[0] === undefined
-      ? BUILTIN
-      : { kind: "external", clientId: able[0].clientId, ...access };
+    return able[0] === undefined ? BUILTIN : { kind: "external", clientId: able[0].clientId };
   }
 
   const host = hosts.find((candidate) => candidate.clientId === chosen);
@@ -232,7 +220,6 @@ export const resolvePreviewHost = Effect.fn("PreviewToolkit.resolvePreviewHost")
   return {
     kind: "external",
     clientId: host.clientId,
-    ...access,
     ...(handedHost === undefined ? {} : { handed: true }),
   };
 });

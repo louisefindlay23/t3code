@@ -84,10 +84,7 @@ const invoke = Effect.fn("PreviewToolkit.invoke")(function* <A>(
   const scope = yield* McpInvocationContext.requireThreadMcpCapability("preview");
   const broker = yield* PreviewAutomationBroker.PreviewAutomationBroker;
   const host = chosenHost ?? (yield* resolvePreviewHost(scope, { tabId }));
-  const route =
-    host.kind === "external"
-      ? { browserHostId: host.clientId, autoAllowOrigins: host.autoAllowOrigins }
-      : {};
+  const route = host.kind === "external" ? { browserHostId: host.clientId } : {};
   let targetTabId = tabId;
   const result = yield* broker.invoke<A>({
     onTargetTab: (resolvedTabId) => {
@@ -108,7 +105,6 @@ const invoke = Effect.fn("PreviewToolkit.invoke")(function* <A>(
   // The user's browser reports the page with each result, which saves a round trip to it.
   if (
     host.kind === "external" &&
-    operation !== "evaluate" &&
     typeof result === "object" &&
     result !== null &&
     "url" in result &&
@@ -378,12 +374,25 @@ const handlers = {
     ),
   ),
   preview_evaluate: McpToolAccess.actsAsCaller(({ tabId, ...input }) =>
-    invoke<unknown>("evaluate", input, undefined, tabId).pipe(
-      Effect.map(({ result, toolIcon }) => ({
-        value: result ?? null,
-        ...(toolIcon ? { toolIcon } : {}),
-      })),
-    ),
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.requireThreadMcpCapability("preview");
+      const host = yield* resolvePreviewHost(scope, { tabId });
+      if (host.kind === "external") {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "Scripts never run in the user's own browser, where they could read the user's passwords. Read the page with preview_snapshot, use it with preview_act, and wait for it with preview_wait_for.",
+        });
+      }
+      const { result, toolIcon } = yield* invoke<unknown>(
+        "evaluate",
+        input,
+        undefined,
+        tabId,
+        host,
+      );
+      return { value: result ?? null, ...(toolIcon ? { toolIcon } : {}) };
+    }),
   ),
   preview_wait_for: McpToolAccess.readsAsCaller((input) =>
     invokeTargeted<object>("waitFor", input, input.timeoutMs),

@@ -3,6 +3,7 @@ import { PAIR_BROWSER_EXTRA_LINK_PARAM, resolveRemotePairingTarget } from "@t3to
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -27,9 +28,11 @@ const WAKE_ALARM = "t3-redial";
 /**
  * Runs in a T3 Code page, in the page's own world, when the user asks the popup to pair with
  * the open tab. Self-contained: the browser serializes it. The page offers a pairing link
- * through `window.__T3_BROWSER_HOST_BRIDGE__`, or is itself a pairing link.
+ * through `window.__T3_BROWSER_HOST_BRIDGE__`, or is itself a pairing link. The tab can leave
+ * before this runs, so a page of any origin but the one that was judged offers nothing.
  */
-async function readPairingLinkInPage(): Promise<string | null> {
+async function readPairingLinkInPage(origin: string): Promise<string | null> {
+  if (location.origin !== origin) return null;
   const bridge = (
     window as {
       __T3_BROWSER_HOST_BRIDGE__?: { version?: number; createPairingLink?: () => unknown };
@@ -81,6 +84,20 @@ const originOf = (href: string) => {
   }
 };
 
+/**
+ * The origin `link` pairs with, when that is the address the link itself shows. A `?host=` names
+ * a server behind another's address: the user may paste such a link, and no page may supply one.
+ */
+const plainPairingOrigin = (link: string) => {
+  try {
+    const { httpBaseUrl } = resolveRemotePairingTarget({ pairingUrl: link });
+    const { origin } = new URL(link);
+    return new URL(httpBaseUrl).origin === origin ? origin : null;
+  } catch {
+    return null;
+  }
+};
+
 const isPairBrowserPage = (href: string) => {
   try {
     return new URL(href).pathname === PAIR_BROWSER_PATH;
@@ -101,6 +118,9 @@ const layerPopup = PopupRpcs.toLayer(
     const httpClient = yield* HttpClient.HttpClient;
     const browser = yield* Connections.describeBrowser;
 
+    // One at a time: whether an environment is known is asked before the exchange, so two at once
+    // could each pass for new and the later one take the other's place.
+    const pairing = yield* Semaphore.make(1);
     const pair = Effect.fn("Background.pair")(function* (link: string) {
       const paired = yield* Pairing.pair({
         link,
@@ -122,7 +142,7 @@ const layerPopup = PopupRpcs.toLayer(
         dismissedOrigins: current.dismissedOrigins.filter((dismissed) => dismissed !== origin),
       }));
       yield* connections.connect(paired.environmentId);
-    });
+    }, pairing.withPermits(1));
 
     const patchEnvironment = (
       environmentId: string,
@@ -144,27 +164,22 @@ const layerPopup = PopupRpcs.toLayer(
       tab: BrowserTab | undefined,
     ) {
       const tabId = tab?.id;
-      if (tabId === undefined) return yield* noLink;
+      const origin = originOf(tab?.url ?? "");
+      if (tabId === undefined || origin === null) return yield* noLink;
       const [frame] = yield* call("scripting.executeScript", () =>
         api.scripting.executeScript({
           target: { tabId },
           world: "MAIN",
           func: readPairingLinkInPage,
-          args: [],
+          args: [origin],
         }),
       ).pipe(Effect.mapError(() => noLink));
       const link = frame?.result;
       if (typeof link !== "string") return yield* noLink;
       // Any page can claim to be T3 Code. One that is not the hosted app may only offer itself,
       // which the user is looking at, never some other server.
-      const target = yield* Effect.try({
-        try: () => ({
-          tab: new URL(tab?.url ?? "").origin,
-          environment: new URL(resolveRemotePairingTarget({ pairingUrl: link }).httpBaseUrl).origin,
-        }),
-        catch: () => noLink,
-      });
-      if (target.tab !== HOSTED_APP_ORIGIN && target.tab !== target.environment) {
+      const environment = plainPairingOrigin(link);
+      if (environment === null || (origin !== HOSTED_APP_ORIGIN && origin !== environment)) {
         return yield* noLink;
       }
       return link;
@@ -202,6 +217,11 @@ const layerPopup = PopupRpcs.toLayer(
         offer.link ??
         (yield* call("tabs.get", () => api.tabs.get(offer.tabId)).pipe(
           Effect.mapError(() => refuse("The T3 Code tab that offered to pair is closed.")),
+          // The user said yes to this origin, and the tab may show another one by now.
+          Effect.filterOrFail(
+            (tab) => originOf(tab.url ?? "") === origin,
+            () => refuse("The tab that offered to pair has gone to another page."),
+          ),
           Effect.flatMap(readLinkFromTab),
         ));
       yield* clearOffer(origin);
@@ -244,13 +264,17 @@ const layerPopup = PopupRpcs.toLayer(
 
     /**
      * A pairing page from T3 Code on this computer: its own environment, then the others it lists.
-     * Any site can send the browser to this URL with a hash of its making, so the listed links
-     * count only once the page's own one-time token pairs: only this computer's T3 Code can mint it.
+     * Any site can send the browser to this URL with a query and a hash of its making. So it pairs
+     * with the server at that address and no other, and the listed links count only once the
+     * page's own one-time token pairs: only this computer's T3 Code can mint it.
      */
     const pairFromLocalPage = Effect.fn("Background.pairFromLocalPage")(function* (
       tab: BrowserTab & { readonly id: number },
       url: URL,
     ) {
+      if (plainPairingOrigin(url.href) === null) {
+        return yield* showPairResult(tab.id, url.origin, "That is not a pairing link.");
+      }
       const local = yield* Effect.result(pair(url.href));
       if (local._tag === "Failure") {
         return yield* showPairResult(tab.id, url.origin, local.failure.message);
@@ -297,7 +321,11 @@ const layerPopup = PopupRpcs.toLayer(
       ) {
         return;
       }
-      if (pairingPage) return yield* pairOrOffer(tab, origin, url.href);
+      if (pairingPage) {
+        // The offer shows the user the page's origin, so a link to any other server is no offer.
+        if (plainPairingOrigin(url.href) === null) return;
+        return yield* pairOrOffer(tab, origin, url.href);
+      }
       if (attempted.has(origin)) return;
       const [frame] = yield* call("scripting.executeScript", () =>
         api.scripting.executeScript({
@@ -312,7 +340,11 @@ const layerPopup = PopupRpcs.toLayer(
     });
 
     const pageChecks = yield* FiberMap.make<number>();
-    const checkPage = (tab: BrowserTab & { readonly id: number }, href: string) => {
+    const checkPage = (
+      tab: BrowserTab & { readonly id: number },
+      href: string,
+      options?: { readonly onlyIfMissing: boolean },
+    ) => {
       let url: URL;
       try {
         url = new URL(href);
@@ -326,30 +358,36 @@ const layerPopup = PopupRpcs.toLayer(
         autoPair(tab, url).pipe(
           Effect.catchCause((cause) => Effect.logDebug("automatic pairing skipped", { cause })),
         ),
+        options,
       );
     };
-    // A pairing page opened before the extension was installed, or before the browser restarted,
-    // is still waiting. Only its URL is read: the worker starts often, and pages are not probed.
-    yield* call("tabs.query", () => api.tabs.query({})).pipe(
-      Effect.orElseSucceed((): ReadonlyArray<BrowserTab> => []),
-      Effect.flatMap((tabs) =>
-        Effect.forEach(
-          tabs,
-          (tab) =>
-            tab.id !== undefined && tab.url !== undefined && isPairBrowserPage(tab.url)
-              ? checkPage({ ...tab, id: tab.id }, tab.url)
-              : Effect.void,
-          { discard: true },
-        ),
-      ),
-    );
     yield* listen(api.tabs.onUpdated).pipe(
       Stream.runForEach(([tabId, change, tab]) =>
         change.status !== "complete" || tab.url === undefined
           ? Effect.void
           : checkPage({ ...tab, id: tabId }, tab.url),
       ),
-      Effect.forkScoped,
+      Effect.forkScoped({ startImmediately: true }),
+    );
+    // A pairing page opened before the extension was installed, or before the browser restarted,
+    // is still waiting. Only its URL is read: the worker starts often, and pages are not probed.
+    // One that is loading reports to the listener above. Each is started once, as a second start
+    // would send a one-time token that the first has spent.
+    yield* call("tabs.query", () => api.tabs.query({})).pipe(
+      Effect.orElseSucceed((): ReadonlyArray<BrowserTab> => []),
+      Effect.flatMap((tabs) =>
+        Effect.forEach(
+          tabs,
+          (tab) =>
+            tab.id !== undefined &&
+            tab.url !== undefined &&
+            tab.status === "complete" &&
+            isPairBrowserPage(tab.url)
+              ? checkPage({ ...tab, id: tab.id }, tab.url, { onlyIfMissing: true })
+              : Effect.void,
+          { discard: true },
+        ),
+      ),
     );
 
     return {

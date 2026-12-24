@@ -336,7 +336,7 @@ function BrowserEnvironmentsPopup({
         </DialogTitle>
         <DialogDescription>
           {launchable
-            ? gt`Agents on the checked environments can open tabs in ${{ browser: browser.name }}. On supervised threads, you approve each new site.`
+            ? gt`Agents on the checked environments can open tabs in ${{ browser: browser.name }}. You approve each new site.`
             : gt`This browser runs on another machine. Copy a pairing link and paste it in the extension's popup there.`}
         </DialogDescription>
       </DialogHeader>

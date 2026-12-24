@@ -25,8 +25,11 @@ import * as TestClock from "effect/testing/TestClock";
 import { PopupRpcs, type PopupSnapshot } from "../shared/PopupRpc.ts";
 import * as Background from "./Background.ts";
 import * as DpopKeyStore from "./DpopKeyStore.ts";
+import { PageEngine } from "./PageEngine.ts";
+import * as PageEngineDom from "./PageEngineDom.ts";
 import { networkResourceTypes, privateNetworkRules } from "./PagePolicy.ts";
 import * as Storage from "./Storage.ts";
+import type { PageCommand } from "./pageAgent.ts";
 import type { HudCommand } from "./pageHud.ts";
 import { type MessageSender, PageMessages, WebExtension } from "./WebExtension.ts";
 
@@ -271,8 +274,7 @@ const makeFakeEnvironmentHttp = (requests: Array<RecordedRequest>) =>
     }
   });
 
-const startWorker = Effect.gen(function* () {
-  const browser = makeFakeBrowser();
+const startWorkerIn = Effect.fnUntraced(function* (browser: ReturnType<typeof makeFakeBrowser>) {
   const requests: Array<RecordedRequest> = [];
   const sockets = yield* Queue.unbounded<FakeWebSocket>();
   // Every socket's frames land here; a test only reads them while one socket is open.
@@ -302,6 +304,7 @@ const startWorker = Effect.gen(function* () {
   const popup = yield* RpcTest.makeClient(PopupRpcs).pipe(Effect.provideContext(context));
   return { browser, requests, sockets, dials, popup };
 });
+const startWorker = Effect.suspend(() => startWorkerIn(makeFakeBrowser()));
 
 type Worker = Effect.Success<typeof startWorker>;
 
@@ -353,26 +356,41 @@ const request = (
   socket: FakeWebSocket,
   fields: {
     readonly threadId: string;
-    readonly operation: "open" | "navigate" | "close" | "handoff";
+    readonly operation: "open" | "navigate" | "close" | "handoff" | "type";
     readonly input: unknown;
     readonly tabId?: string;
-    readonly autoAllowOrigins?: boolean;
   },
 ) => {
   const requestId = socket.nextRequestId();
-  socket.serverSend({
-    type: "request",
-    request: { requestId, timeoutMs: 15_000, autoAllowOrigins: true, ...fields },
-  });
+  socket.serverSend({ type: "request", request: { requestId, timeoutMs: 15_000, ...fields } });
   return requestId;
 };
 
+/** Waits until the user is asked about `origin`. */
+const askedAbout = (socket: FakeWebSocket, origin: string) =>
+  nextMessage(socket, "state", (message) =>
+    message.pendingApprovals.some((approval) => approval.origin === origin),
+  ).pipe(
+    Effect.map(({ pendingApprovals }) =>
+      pendingApprovals.find((approval) => approval.origin === origin),
+    ),
+  );
+
+/** Answers for the user, as T3 Code relays it, once they are asked about `origin`. */
+const answer = (socket: FakeWebSocket, origin: string, decision: "allow-thread" | "deny") =>
+  Effect.map(askedAbout(socket, origin), (approval) =>
+    socket.serverSend({
+      type: "originDecision",
+      approvalId: approval?.approvalId ?? "",
+      decision,
+    }),
+  );
+
 const openTab = (socket: FakeWebSocket, threadId: string, url: string) =>
   Effect.gen(function* () {
-    const response = yield* responseTo(
-      socket,
-      request(socket, { threadId, operation: "open", input: { url } }),
-    );
+    const requestId = request(socket, { threadId, operation: "open", input: { url } });
+    yield* answer(socket, new URL(url).origin, "allow-thread");
+    const response = yield* responseTo(socket, requestId);
     assert.isTrue(response.ok, JSON.stringify(response.error));
     const tabId = (response.result as { readonly tabId: string }).tabId;
     assert.isTrue(tabId.startsWith("ext:"), `tab id ${tabId}`);
@@ -473,11 +491,9 @@ it.effect("only the tab's own badge takes it back, and the agent is told why it 
         { type: "t3-agent-hud:take-back", nonce: sent },
         sender,
       );
-    const navigate = (url: string) =>
-      responseTo(
-        socket,
-        request(socket, { threadId: "thread-a", tabId, operation: "navigate", input: { url } }),
-      );
+    const goTo = (url: string, operation: "navigate" | "open" = "navigate") =>
+      request(socket, { threadId: "thread-a", tabId, operation, input: { url } });
+    const navigate = (url: string) => responseTo(socket, goTo(url));
 
     // Another tab's script, another extension, and a guess at the nonce.
     takeBack({ id: EXTENSION_ID, tab: { id: 7 } });
@@ -485,7 +501,12 @@ it.effect("only the tab's own badge takes it back, and the agent is told why it 
     takeBack({ id: EXTENSION_ID, ...(tab === undefined ? {} : { tab }) }, "guess");
     assert.isTrue((yield* navigate("https://example.com/pricing")).ok);
 
+    // An agent still waiting to go somewhere in the tab hears of it too, and goes nowhere.
+    const waiting = goTo("https://other.example/", "open");
+    yield* askedAbout(socket, "https://other.example");
     takeBack({ id: EXTENSION_ID, ...(tab === undefined ? {} : { tab }) });
+    const ended = yield* responseTo(socket, waiting);
+    assert.include(ended.error?.message, "The user took this tab back.");
     yield* snapshotWhere(worker, (snapshot) => snapshot.environments[0]?.tabs.length === 0);
     const refused = yield* navigate("https://example.com/");
     assert.include(refused.error?.message, "The user took this tab back.");
@@ -511,30 +532,30 @@ it.effect("a handoff keeps the agent out of the tab until the tab's own badge ha
         operation: "handoff",
         input: { reason: "Sign in to Example." },
       });
+    const act = (operation: "navigate" | "close", input: object) =>
+      request(socket, { threadId: "thread-a", tabId, operation, input });
     const navigate = () =>
-      responseTo(
-        socket,
-        request(socket, {
-          threadId: "thread-a",
-          tabId,
-          operation: "navigate",
-          input: { url: "https://example.com/account" },
-        }),
-      );
+      responseTo(socket, act("navigate", { url: "https://example.com/account" }));
     const handBack = (nonce: string) =>
       worker.browser.api.runtime.onMessage.fire(
         { type: "t3-agent-hud:hand-back", nonce },
         { id: EXTENSION_ID, ...(tab === undefined ? {} : { tab }) },
       );
 
+    const begun = act("navigate", { url: "https://other.example/" });
+    yield* askedAbout(socket, "https://other.example");
     const first = handoff();
     const waiting = yield* nextMessage(socket, "state", (message) =>
       message.tabs.some((known) => known.controller === "you"),
     );
+    // What the agent had begun ends with the tab in the user's hands, allowed or not.
+    assert.include((yield* responseTo(socket, begun)).error?.message, "The user has this tab");
+    yield* answer(socket, "https://other.example", "allow-thread");
     assert.strictEqual(waiting.tabs[0]?.handoffReason, "Sign in to Example.");
     const shown = worker.browser.hud.findLast((drawn) => drawn.command.kind === "show");
     assert.strictEqual(shown?.command.kind === "show" && shown.command.state.owner, "you");
     assert.include((yield* navigate()).error?.message, "The user has this tab");
+    assert.isFalse((yield* responseTo(socket, act("close", {}))).ok);
 
     // The request answers before it would time out, and the tab stays the user's.
     yield* TestClock.adjust("12 seconds");
@@ -579,7 +600,6 @@ it.effect("a tab the user hands over goes to the first thread that names it, and
           tabId,
           operation: "navigate",
           input: { url: "https://shop.example/checkout" },
-          autoAllowOrigins: false,
         }),
       );
     // The site the user shared needs no answer from them; the tab is then that thread's alone.
@@ -605,24 +625,25 @@ it.effect("holds a new site until the user answers, then goes or refuses", () =>
     const worker = yield* startWorker;
     const { socket } = yield* pairAndConnect(worker);
 
-    const openId = request(socket, {
-      threadId: "thread-a",
-      operation: "open",
-      input: { url: "https://example.com/" },
-      autoAllowOrigins: false,
-    });
-    const asked = yield* nextMessage(socket, "state", (message) =>
-      message.pendingApprovals.some((approval) => approval.origin === "https://example.com"),
-    );
-    const approval = asked.pendingApprovals.find((a) => a.origin === "https://example.com");
+    const open = () =>
+      request(socket, {
+        threadId: "thread-a",
+        operation: "open",
+        input: { url: "https://example.com/" },
+      });
+    const unanswered = open();
+    const approval = yield* askedAbout(socket, "https://example.com");
     assert.strictEqual(approval?.threadId, "thread-a");
-    assert.isFalse(worker.browser.tabs().some((tab) => tab.url === "https://example.com/"));
+    // The agent is told what it waits for before its request times out, and asks again.
+    yield* TestClock.adjust("12 seconds");
+    assert.include(
+      (yield* responseTo(socket, unanswered)).error?.message,
+      "The user has not answered yet",
+    );
+    assert.deepStrictEqual(worker.browser.tabs(), []);
 
-    socket.serverSend({
-      type: "originDecision",
-      approvalId: approval?.approvalId ?? "",
-      decision: "allow-thread",
-    });
+    const openId = open();
+    yield* answer(socket, "https://example.com", "allow-thread");
     const opened = yield* responseTo(socket, openId);
     assert.isTrue(opened.ok, JSON.stringify(opened.error));
     const tabId = (opened.result as { readonly tabId: string }).tabId;
@@ -632,17 +653,8 @@ it.effect("holds a new site until the user answers, then goes or refuses", () =>
       tabId,
       operation: "navigate",
       input: { url: "https://other.example/" },
-      autoAllowOrigins: false,
     });
-    const askedAgain = yield* nextMessage(socket, "state", (message) =>
-      message.pendingApprovals.some((a) => a.origin === "https://other.example"),
-    );
-    const second = askedAgain.pendingApprovals.find((a) => a.origin === "https://other.example");
-    socket.serverSend({
-      type: "originDecision",
-      approvalId: second?.approvalId ?? "",
-      decision: "deny",
-    });
+    yield* answer(socket, "https://other.example", "deny");
     const refused = yield* responseTo(socket, navigateId);
     assert.isFalse(refused.ok);
     assert.deepStrictEqual(
@@ -704,6 +716,35 @@ it.effect("a revoked session shows as revoked and stops dialing", () =>
   }),
 );
 
+it.effect("a pairing page pairs with the server at its own address and with no other", () =>
+  Effect.gen(function* () {
+    const worker = yield* startWorker;
+    const visit = (url: string) =>
+      Effect.promise(() => worker.browser.api.tabs.create({ url })).pipe(
+        Effect.map(
+          (opened) => () => worker.browser.tabs().find((tab) => tab.id === opened.id)?.url,
+        ),
+      );
+    // Any site can send the browser to such an address. Nothing has to answer at the first one,
+    // and the second would be offered to the user under the hosted app's name.
+    const host = encodeURIComponent("https://attacker.example");
+    yield* visit(`https://app.t3.codes/pair-browser?host=${host}#token=stolen`);
+    const crafted = yield* visit(`http://localhost:9/pair-browser?host=${host}#token=stolen`);
+    const genuine = yield* visit(`${SERVER}/pair-browser#token=pair-secret`);
+
+    yield* Queue.take(worker.sockets);
+    assert.lengthOf(
+      worker.requests.filter((sent) => sent.path === "/oauth/token"),
+      1,
+    );
+    const { environments, pairingOffers } = yield* snapshotWhere(worker, () => true);
+    assert.lengthOf(environments, 1);
+    assert.deepStrictEqual(pairingOffers, []);
+    assert.match(crafted() ?? "", /^http:\/\/localhost:9\/pair-browser#error=/);
+    assert.strictEqual(genuine(), `${SERVER}/pair-browser#paired`);
+  }),
+);
+
 it.effect("an address that claims a paired environment's name does not take its place", () =>
   Effect.gen(function* () {
     const worker = yield* startWorker;
@@ -725,6 +766,86 @@ it.effect("an address that claims a paired environment's name does not take its 
       after.environments.map((paired) => paired.connection),
       ["connected"],
     );
+  }),
+);
+
+it.effect("a form an agent fills with calls sent together gets each text in its own field", () =>
+  Effect.gen(function* () {
+    const { api, ...browser } = makeFakeBrowser();
+    const { debugger: _debugger, ...scripted } = api;
+    const fields: Record<string, string> = {};
+    let focused = "";
+    const worker = yield* startWorkerIn({
+      ...browser,
+      api: {
+        ...scripted,
+        scripting: {
+          executeScript: async ({ args }: { readonly args: ReadonlyArray<unknown> }) => {
+            const command = args[0] as PageCommand | undefined;
+            if (command?.kind === "focus") focused = command.target?.locator ?? "";
+            if (command?.kind === "insertText") {
+              fields[focused] = (fields[focused] ?? "") + command.text;
+            }
+            return [
+              {
+                result: { ok: true, url: "", title: "", width: 1, height: 1, devicePixelRatio: 1 },
+              },
+            ];
+          },
+        },
+      } as unknown as typeof api,
+    });
+    const { socket } = yield* pairAndConnect(worker);
+    const tabId = yield* openTab(socket, "thread-a", "https://example.com/");
+
+    const form = { "#user": "holmes", "#password": "elementary", "#city": "London" };
+    const sent = Object.entries(form).map(([locator, text]) =>
+      request(socket, {
+        threadId: "thread-a",
+        tabId,
+        operation: "type",
+        input: { locator, text },
+      }),
+    );
+    for (const requestId of sent) {
+      const typed = yield* responseTo(socket, requestId);
+      assert.isTrue(typed.ok, JSON.stringify(typed.error));
+    }
+    assert.deepStrictEqual(fields, form);
+  }),
+);
+
+it.effect("a command given up on while its page still loads never runs there", () =>
+  Effect.gen(function* () {
+    let finishLoading = () => {};
+    const loaded = new Promise<void>((resolve) => {
+      finishLoading = resolve;
+    });
+    const ran: Array<unknown> = [];
+    const { api } = makeFakeBrowser();
+    const engine = yield* Effect.service(PageEngine).pipe(
+      Effect.provide(
+        PageEngineDom.layer({
+          ...api,
+          scripting: {
+            // As browsers do: a script waits for its page unless it asks to run at once.
+            executeScript: async ({ args, injectImmediately }) => {
+              if (injectImmediately !== true) await loaded;
+              ran.push(...args);
+              return [];
+            },
+          },
+        }),
+      ),
+    );
+    const typing = yield* engine
+      .insertText({ tabId: 7, origin: "https://example.com" }, "typed")
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    // As happens when the user takes the tab back, or the request times out.
+    yield* Fiber.interrupt(typing);
+    finishLoading();
+    yield* Effect.promise(() => loaded);
+    assert.deepStrictEqual(ran, []);
   }),
 );
 

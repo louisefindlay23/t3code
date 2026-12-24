@@ -80,8 +80,6 @@ export interface PreviewAutomationInvokeInput {
    * built-in preview. Only a caller that checked the thread may use that browser sets it.
    */
   readonly browserHostId?: string;
-  /** Lets the user's browser reach a new site without asking; a full-access thread's setting. */
-  readonly autoAllowOrigins?: boolean;
   readonly timeoutMs?: number;
   /** Background metadata reads must not change the agent's current tab. */
   readonly updateCurrentTab?: boolean;
@@ -847,9 +845,6 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
             tabId: requestContext.tabId,
             tabIdExplicit: input.tabId !== undefined,
             agentSessionId: hostAssignmentKey(input.scope),
-            ...(connection.external === undefined
-              ? {}
-              : { autoAllowOrigins: input.autoAllowOrigins === true }),
             operation: input.operation,
             input: input.input,
             timeoutMs,

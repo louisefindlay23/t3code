@@ -16,7 +16,6 @@ import {
   type PreviewAutomationStreamEvent,
 } from "@t3tools/contracts/previewAutomation";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -124,7 +123,6 @@ const userMessageId = MessageId.make("message-1");
 
 /** A thread whose active run came from `origin`; a person started it unless `scheduledTaskId` is set. */
 const withThreadRun = (origin: {
-  readonly runtimeMode?: RuntimeMode;
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly shell?: Partial<OrchestrationV2ThreadShell>;
 }) =>
@@ -148,7 +146,7 @@ const withThreadRun = (origin: {
         threadRunLayer({
           runId,
           userMessageId,
-          runtimeMode: origin.runtimeMode ?? "approval-required",
+          runtimeMode: "approval-required",
           ...(origin.scheduledTaskId === undefined
             ? {}
             : { scheduledTaskId: origin.scheduledTaskId }),
@@ -224,7 +222,7 @@ const operations = (requests: ReadonlyArray<PreviewAutomationRequest>) =>
   requests.map((request) => request.operation);
 
 const callTool = Effect.fn(function* (
-  name: "preview_open" | "preview_navigate" | "preview_status" | "preview_act",
+  name: "preview_open" | "preview_navigate" | "preview_status" | "preview_act" | "preview_evaluate",
   input: object,
 ) {
   const toolkit = yield* PreviewStandardToolkit.pipe(
@@ -272,6 +270,12 @@ it.effect(
       expect(chrome[2]).toMatchObject({ operation: "handoff", input: { reason: "Sign in." } });
       expect(chrome[2]?.timeoutMs).toBeGreaterThan(60_000);
 
+      // The user's signed-in pages hold their passwords, so no script of an agent's reaches one.
+      const script = yield* callTool("preview_evaluate", { expression: "document.title" }).pipe(
+        Effect.flip,
+      );
+      expect(script.message).toContain("preview_snapshot");
+
       // "builtin" overrides both the binding and the preference, and the thread stays there:
       // the preferred browser is for a thread that has not chosen.
       yield* callTool("preview_open", { url, browserHostId: "builtin" });
@@ -305,18 +309,7 @@ it.effect(
 );
 
 it.effect.each([
-  {
-    caller: "a person in an approval-required thread",
-    runtimeMode: "approval-required",
-    allowed: true,
-    autoAllowOrigins: false,
-  },
-  {
-    caller: "a person in a full-access thread",
-    runtimeMode: "full-access",
-    allowed: true,
-    autoAllowOrigins: true,
-  },
+  { caller: "a person", allowed: true },
   { caller: "a scheduled run", scheduledTaskId: ScheduledTaskId.make("task-1"), allowed: false },
   {
     caller: "a peer-linked thread",
@@ -372,8 +365,6 @@ it.effect.each([
       });
       expect(opened._tag).toBe("Success");
       expect(operations(chrome)).toEqual(["navigate", "open"]);
-      // Approval-required threads leave each new origin to the user; full access allows it.
-      expect(chrome[1]?.autoAllowOrigins).toBe(row.autoAllowOrigins);
     } else {
       expect(status).not.toHaveProperty("externalHosts");
       expect(opened).toMatchObject({ _tag: "Failure", failure: { code: "capability_denied" } });
@@ -390,7 +381,6 @@ it.effect.each([
     }
   }).pipe(
     withThreadRun({
-      ...("runtimeMode" in row ? { runtimeMode: row.runtimeMode } : {}),
       ...("scheduledTaskId" in row ? { scheduledTaskId: row.scheduledTaskId } : {}),
       ...("shell" in row ? { shell: row.shell } : {}),
     }),

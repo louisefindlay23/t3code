@@ -84,6 +84,8 @@ export interface WebExtensionApi {
       func: (...args: Array<never>) => unknown;
       args: ReadonlyArray<unknown>;
       world?: "MAIN" | "ISOLATED";
+      /** Runs in the page as it is now, where the browser would else wait until it has loaded. */
+      injectImmediately?: boolean;
     }): Promise<ReadonlyArray<{ readonly result?: unknown }>>;
   };
   readonly debugger?: {

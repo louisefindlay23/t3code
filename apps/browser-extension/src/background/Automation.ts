@@ -7,7 +7,6 @@ import { PreviewTabId } from "@t3tools/contracts/preview";
 import {
   PreviewAutomationClickInput,
   PreviewAutomationDialogInput,
-  PreviewAutomationEvaluateInput,
   PreviewAutomationHandoffInput,
   PreviewAutomationHoverInput,
   PreviewAutomationNavigateInput,
@@ -22,6 +21,7 @@ import {
   PreviewAutomationTypeInput,
   PreviewAutomationWaitForInput,
 } from "@t3tools/contracts/previewAutomation";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -98,7 +98,6 @@ const inputs = {
   press: decodeInput(PreviewAutomationPressInput),
   scroll: decodeInput(PreviewAutomationScrollInput),
   select: decodeInput(PreviewAutomationSelectInput),
-  evaluate: decodeInput(PreviewAutomationEvaluateInput),
   waitFor: decodeInput(PreviewAutomationWaitForInput),
   setColorScheme: decodeInput(PreviewAutomationSetColorSchemeInput),
   dialog: decodeInput(PreviewAutomationDialogInput),
@@ -108,8 +107,12 @@ const inputs = {
 const TAKEN_BACK = "The user took this tab back. Open a new tab if you still need one.";
 
 const CLOSED = "The agent's tab was closed.";
+
+const lentFor = (reason: string) =>
+  `The user has this tab, to: ${reason} Repeat the handoff to wait for them.`;
+
 // A request that waits for the user answers this long before it would time out.
-const HANDOFF_ANSWER_MARGIN_MS = 3_000;
+const ANSWER_MARGIN_MS = 3_000;
 
 const decodeHudMessage = Schema.decodeUnknownOption(
   Schema.Struct({
@@ -127,9 +130,18 @@ const ACTIVITIES: Partial<Record<PreviewAutomationOperation, string>> = {
   press: "Pressing a key",
   scroll: "Scrolling",
   select: "Choosing an option",
-  evaluate: "Running a script",
   waitFor: "Waiting for the page",
 };
+
+/** What an agent does to a page as a user would, with a pointer and a keyboard. */
+const INPUTS: ReadonlySet<PreviewAutomationOperation> = new Set([
+  "click",
+  "hover",
+  "type",
+  "press",
+  "scroll",
+  "select",
+]);
 
 /** What the tab's badge says the agent is doing, with the name of what it clicks if it gave one. */
 const activityOf = (request: PreviewAutomationRequest) => {
@@ -297,13 +309,45 @@ export const layer = Layer.effect(
     const takenBack = new Set<string>();
     /** Requests waiting for the user to hand a tab back. */
     const handBacks = new Map<string, Deferred.Deferred<void>>();
-    /** Ends what is still running in a tab once the user takes it back, or it closes. */
-    const leaving = new Map<string, Deferred.Deferred<never, AutomationFailure>>();
-    const leavingOf = (tabId: string) => {
-      const known = leaving.get(tabId) ?? Deferred.makeUnsafe<never, AutomationFailure>();
-      leaving.set(tabId, known);
-      return known;
-    };
+    // An agent may fill a whole form with calls it sends together. Typing goes to the field that
+    // has the focus, so without turns the text of one call lands in the field of another.
+    const inputTurns = yield* KeyedLock.make<string>();
+    /** The requests at work in tabs, and what ends each. */
+    const underWay = new Set<{
+      readonly tabId: string;
+      readonly operation: PreviewAutomationOperation;
+      readonly ended: Deferred.Deferred<never, AutomationFailure>;
+    }>();
+    /** Ends what agents are doing in a tab, however far each has got, and says why. */
+    const endWork = (tabId: string, why: string, spared?: PreviewAutomationOperation) =>
+      Effect.forEach(
+        [...underWay].filter((work) => work.tabId === tabId && work.operation !== spared),
+        (work) => Deferred.fail(work.ended, executionFailure(why)),
+        { discard: true },
+      );
+    /**
+     * Runs a request's part in its tab for as long as the tab is the agent's. All it waits for
+     * goes inside, the user's answer included: the user can take the tab back meanwhile, and what
+     * comes after the wait must not then run in it.
+     */
+    const holding = <A>(
+      { tabId }: AgentTab,
+      { operation }: PreviewAutomationRequest,
+      effect: Effect.Effect<A, AutomationFailure>,
+    ) =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const work = {
+            tabId,
+            operation,
+            ended: Deferred.makeUnsafe<never, AutomationFailure>(),
+          };
+          underWay.add(work);
+          return work;
+        }),
+        ({ ended }) => Effect.raceFirst(effect, Deferred.await(ended)),
+        (work) => Effect.sync(() => underWay.delete(work)),
+      );
 
     // A page that has loaded runs this at once, and only such a page has a badge. One still
     // loading would hold the call until it has, so nothing waits on it for long.
@@ -348,19 +392,18 @@ export const layer = Layer.effect(
         Effect.ensuring(hud(browserTabId, { kind: "hide", hidden: false })),
       );
 
-    /** Runs a request in its tab for as long as the tab is the agent's, and says so there. */
+    /** Says in the tab's badge what the agent is doing there meanwhile. */
     // Untraced: a step of a request that has its own span.
     const working = Effect.fnUntraced(function* <A>(
       { tabId }: AgentTab,
       request: PreviewAutomationRequest,
       effect: Effect.Effect<A, AutomationFailure>,
     ) {
-      const held = Effect.raceFirst(effect, Deferred.await(leavingOf(tabId)));
       const activity = activityOf(request);
-      if (activity === undefined) return yield* held;
+      if (activity === undefined) return yield* effect;
       activities.set(tabId, activity);
       yield* drawHud(tabId);
-      return yield* held.pipe(
+      return yield* effect.pipe(
         Effect.ensuring(
           Effect.suspend(() => {
             activities.delete(tabId);
@@ -377,16 +420,15 @@ export const layer = Layer.effect(
       if (tab === undefined) return;
       activities.delete(tabId);
       handBacks.delete(tabId);
-      const left = leaving.get(tabId);
-      leaving.delete(tabId);
       yield* state.update((current) => withoutTab(current, tabId));
-      // What still runs there, or waits for the user, hears why the tab is gone.
-      if (left !== undefined) yield* Deferred.fail(left, executionFailure(why));
+      // What still runs there, or waits for the user, hears why the tab is gone. That can be the
+      // very request that found it closed, so the rest is seen through all the same.
+      yield* endWork(tabId, why);
       yield* engine.release(tab.browserTabId);
       yield* unwatch(tab.browserTabId);
       // Left in place, they would block a tab of the user's own that got this one's id.
       yield* Effect.ignore(setProtected(tab.browserTabId, false));
-    });
+    }, Effect.uninterruptible);
 
     const browserTab = (tab: AgentTab) =>
       call("tabs.get", () => api.tabs.get(tab.browserTabId)).pipe(
@@ -410,19 +452,21 @@ export const layer = Layer.effect(
     // The request was sent and answered by the time this runs: all that is left to do is to
     // take the page away before an agent reads it, and to say why.
     yield* Stream.fromQueue(answers).pipe(
-      Stream.runForEach(({ tabId: browserTabId, url, ip, proxyInfo }) =>
-        // Behind a proxy the address is the proxy's, which says nothing of the page's.
-        ip == null || proxyInfo != null || !isPrivateAddress(ip)
-          ? Effect.void
-          : patchTab(browserTabId, (tab) => ({
-              ...tab,
-              stopped: `This tab was stopped: ${URL.canParse(url) ? new URL(url).host : "a page"} answered from ${ip}, an address on this browser's local network, which this environment may not reach. Close the tab and open another.`,
-            })).pipe(
-              Effect.andThen(
-                call("tabs.update", () => api.tabs.update(browserTabId, { url: BLANK_PAGE })),
-              ),
-              Effect.ignore,
-            ),
+      Stream.runForEach(
+        Effect.fnUntraced(function* ({ tabId: browserTabId, url, ip, proxyInfo }) {
+          // Behind a proxy the address is the proxy's, which says nothing of the page's.
+          if (ip == null || proxyInfo != null || !isPrivateAddress(ip)) return;
+          // Heard late, it may be of a tab the user has taken back, with a page of theirs in it.
+          const { tabs } = yield* state.get;
+          if (!tabs.some((tab) => tab.browserTabId === browserTabId)) return;
+          yield* patchTab(browserTabId, (tab) => ({
+            ...tab,
+            stopped: `This tab was stopped: ${URL.canParse(url) ? new URL(url).host : "a page"} answered from ${ip}, an address on this browser's local network, which this environment may not reach. Close the tab and open another.`,
+          }));
+          yield* call("tabs.update", () => api.tabs.update(browserTabId, { url: BLANK_PAGE })).pipe(
+            Effect.ignore,
+          );
+        }),
       ),
       Effect.forkScoped,
     );
@@ -524,7 +568,9 @@ export const layer = Layer.effect(
 
     /**
      * Waits for the user's answer unless this thread may already reach the page's site.
-     * Returns that site, or `null` for a blank page.
+     * Returns that site, or `null` for a blank page. Every thread asks, one with full access
+     * too: here an agent meets the user's own sessions, which its access to the environment's
+     * machine says nothing about.
      */
     const admit = Effect.fnUntraced(function* (
       environment: PairedEnvironment,
@@ -535,7 +581,7 @@ export const layer = Layer.effect(
       const { environmentId } = environment;
       const { threadId } = request;
       const { origin } = yield* judge(yield* state.get, environment, url);
-      if (origin === null || request.autoAllowOrigins === true) return origin;
+      if (origin === null) return origin;
       const candidate: PendingApproval = {
         approvalId: yield* random.uuidV4(),
         environmentId,
@@ -571,9 +617,18 @@ export const layer = Layer.effect(
       const answer =
         waiting.get(approval.approvalId) ?? (yield* Deferred.make<ExternalBrowserOriginDecision>());
       waiting.set(approval.approvalId, answer);
-      if ((yield* Deferred.await(answer)) === "deny") {
-        return yield* executionFailure(`The user did not allow ${origin}.`);
-      }
+      const decision = yield* Deferred.await(answer).pipe(
+        Effect.timeoutOrElse({
+          duration: Math.max(1_000, request.timeoutMs - ANSWER_MARGIN_MS),
+          orElse: () =>
+            Effect.fail(
+              executionFailure(
+                `The user has not answered yet whether you may use ${origin}. They are asked in this thread and in the browser's T3 Code extension. Repeat the call to keep waiting.`,
+              ),
+            ),
+        }),
+      );
+      if (decision === "deny") return yield* executionFailure(`The user did not allow ${origin}.`);
       return origin;
     });
 
@@ -627,10 +682,15 @@ export const layer = Layer.effect(
       );
       const loaded = yield* Deferred.make<void>();
       let sawLoading = false;
+      // A new tab's own blank page, which Firefox may load only after the tab was sent on.
+      const stillBlank = (tab: { readonly url?: string }) =>
+        url !== BLANK_PAGE && addressOf(tab) === BLANK_PAGE;
       // A tab reports "complete" for the page it is leaving too, so only one that follows a
       // load, or shows another address, is this navigation's.
       const arrived = (tab: { readonly url?: string; readonly status?: string }) =>
-        tab.status === "complete" && (sawLoading || before === url || addressOf(tab) !== before);
+        tab.status === "complete" &&
+        !stillBlank(tab) &&
+        (sawLoading || before === url || addressOf(tab) !== before);
       // Listening before the load starts, so a page that loads at once is not missed.
       yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -654,9 +714,14 @@ export const layer = Layer.effect(
         Effect.mapError(fromApiError),
       );
       if (!waitForLoad) return;
-      // A change within the same document, such as a new fragment, never reports a load.
+      let idleWhileBlank = 0;
+      // A change within the same document, such as a new fragment, never reports a load. Nor
+      // does a download, or an answer with no page, ever take a new tab off its blank one.
       const alreadyThere = call("tabs.get", () => api.tabs.get(browserTabId)).pipe(
-        Effect.map((tab) => !sawLoading && arrived(tab)),
+        Effect.map((tab) => {
+          idleWhileBlank = stillBlank(tab) && tab.status === "complete" ? idleWhileBlank + 1 : 0;
+          return idleWhileBlank >= 5 || (!sawLoading && arrived(tab));
+        }),
         Effect.orElseSucceed(() => true),
         Effect.repeat({ schedule: Schedule.spaced("500 millis"), until: (settled) => settled }),
         Effect.delay("500 millis"),
@@ -740,24 +805,24 @@ export const layer = Layer.effect(
           detail: "agentMismatch",
         });
       }
-      return tab;
+      return { ...tab, threadId: owner };
     });
 
-    /** The request's tab, on a page its thread may act on. */
-    /** Fails for a tab that was stopped, however far a request had got with it. */
+    /** Fails for a tab that was stopped or let go, however far a request had got with it. */
     const unlessStopped = Effect.fnUntraced(function* (tabId: string) {
       const tab = (yield* state.get).tabs.find((candidate) => candidate.tabId === tabId);
-      if (tab?.stopped !== undefined) return yield* executionFailure(tab.stopped);
+      if (tab === undefined) {
+        return yield* executionFailure(takenBack.has(tabId) ? TAKEN_BACK : CLOSED);
+      }
+      if (tab.stopped !== undefined) return yield* executionFailure(tab.stopped);
     });
 
-    const useTab = Effect.fnUntraced(function* (
+    /** The page in the request's tab, once its thread may act on it. */
+    const enter = Effect.fnUntraced(function* (
       environment: PairedEnvironment,
       request: PreviewAutomationRequest,
+      tab: AgentTab,
     ) {
-      const tab = yield* findTab(environment, request);
-      if (tab === undefined) {
-        return yield* tabNotFound("This thread has no tab in this browser. Open one first.");
-      }
       yield* unlessStopped(tab.tabId);
       yield* unlessWithUser(tab.tabId);
       // The page may have gone somewhere new on its own since the thread was last admitted.
@@ -773,8 +838,7 @@ export const layer = Layer.effect(
         yield* patchTab(tab.browserTabId, (known) => ({ ...known, usedAtMs: now }));
       }
       // The page can leave between that check and the action, so the action carries the site.
-      const page: PageTarget = { tabId: tab.browserTabId, origin: origin ?? OPAQUE_ORIGIN };
-      return { tab, page };
+      return { tabId: tab.browserTabId, origin: origin ?? OPAQUE_ORIGIN } satisfies PageTarget;
     });
 
     const navigate = Effect.fnUntraced(function* (
@@ -809,8 +873,13 @@ export const layer = Layer.effect(
       const existing =
         input.reuseExistingTab === false ? undefined : yield* findTab(environment, request);
       if (existing !== undefined) {
-        if (input.url !== undefined)
-          yield* navigate(environment, request, existing, input.url, true);
+        if (input.url !== undefined) {
+          yield* holding(
+            existing,
+            request,
+            navigate(environment, request, existing, input.url, true),
+          );
+        }
         if (show) yield* focusTab(existing.tabId);
         return existing;
       }
@@ -853,7 +922,7 @@ export const layer = Layer.effect(
       );
       const { browserTabId } = tab;
       // A new tab may still be committing its blank page, and a load sent before that races it.
-      yield* call("tabs.get", () => api.tabs.get(browserTabId)).pipe(
+      const settled = call("tabs.get", () => api.tabs.get(browserTabId)).pipe(
         Effect.repeat({
           schedule: Schedule.spaced("50 millis"),
           until: (created) => created.status !== "loading",
@@ -861,8 +930,14 @@ export const layer = Layer.effect(
         Effect.timeoutOrElse({ duration: "2 seconds", orElse: () => Effect.void }),
         Effect.ignore,
       );
-      if (url !== BLANK_PAGE) yield* load(browserTabId, url, true);
-      yield* unlessStopped(tabId);
+      yield* holding(
+        tab,
+        request,
+        settled.pipe(
+          Effect.andThen(url === BLANK_PAGE ? Effect.void : load(browserTabId, url, true)),
+          Effect.andThen(unlessStopped(tabId)),
+        ),
+      );
       return tab;
     });
 
@@ -910,11 +985,7 @@ export const layer = Layer.effect(
     const unlessWithUser = Effect.fnUntraced(function* (tabId: string) {
       const tab = (yield* state.get).tabs.find((candidate) => candidate.tabId === tabId);
       if (tab?.handoff === undefined) return;
-      if (!tab.handoff.returned) {
-        return yield* executionFailure(
-          `The user has this tab, to: ${tab.handoff.reason} Repeat the handoff to wait for them.`,
-        );
-      }
+      if (!tab.handoff.returned) return yield* executionFailure(lentFor(tab.handoff.reason));
       yield* endHandoff(tab);
     });
 
@@ -929,13 +1000,15 @@ export const layer = Layer.effect(
           ...current,
           handoff: { reason, returned: false },
         }));
+        // The user is about to act there, so nothing the agent had begun may go on under them.
+        yield* endWork(tab.tabId, lentFor(reason), "handoff");
         yield* drawHud(tab.tabId);
         // Shown once: a user who went elsewhere meanwhile is not pulled back by each repeat.
         if (known?.handoff === undefined) yield* focusTab(tab.tabId);
         resumed = yield* Deferred.await(waiting).pipe(
           Effect.as(true),
           Effect.timeoutOrElse({
-            duration: Math.max(1_000, timeoutMs - HANDOFF_ANSWER_MARGIN_MS),
+            duration: Math.max(1_000, timeoutMs - ANSWER_MARGIN_MS),
             orElse: () => Effect.succeed(false),
           }),
         );
@@ -1164,13 +1237,6 @@ export const layer = Layer.effect(
           });
           return yield* acted(tab, { selected: chosen.selected ?? [] });
         }
-        case "evaluate": {
-          const input = yield* inputs.evaluate(request.input);
-          // The value is the page's own, so the tab's address is not added to it.
-          return {
-            result: yield* engine.evaluate(page, input.expression, input.awaitPromise !== false),
-          };
-        }
         case "waitFor": {
           const input = yield* inputs.waitFor(request.input);
           yield* engine
@@ -1237,35 +1303,54 @@ export const layer = Layer.effect(
           if (input.url === undefined) {
             return yield* executionFailure("This browser opens an address, not a port elsewhere.");
           }
-          yield* working(
+          const { url, readiness } = input;
+          yield* holding(
             tab,
             request,
-            navigate(environment, request, tab, input.url, input.readiness !== "none"),
+            working(tab, request, navigate(environment, request, tab, url, readiness !== "none")),
           );
           return { result: yield* statusOf(tab) };
         }
         case "close": {
           const tab = yield* findTab(environment, request);
-          if (tab !== undefined) yield* closeTab(tab.tabId);
+          if (tab === undefined) return { result: {} };
+          yield* unlessWithUser(tab.tabId);
+          yield* closeTab(tab.tabId);
           return { result: {} };
         }
         case "handoff": {
           const input = yield* inputs.handoff(request.input);
           const tab = yield* findTab(environment, request);
           if (tab === undefined) return yield* tabNotFound("This thread has no tab to hand over.");
-          yield* unlessStopped(tab.tabId);
           return {
-            result: yield* working(tab, request, handoff(tab, input.reason, request.timeoutMs)),
+            result: yield* holding(
+              tab,
+              request,
+              unlessStopped(tab.tabId).pipe(
+                Effect.andThen(handoff(tab, input.reason, request.timeoutMs)),
+              ),
+            ),
           };
         }
         default:
       }
 
-      const { tab, page } = yield* useTab(environment, request);
-      const outcome = yield* working(tab, request, act(request, tab, page));
-      // What was read may be of a page that stopped the tab while this ran.
-      yield* unlessStopped(tab.tabId);
-      return outcome;
+      const tab = yield* findTab(environment, request);
+      if (tab === undefined) {
+        return yield* tabNotFound("This thread has no tab in this browser. Open one first.");
+      }
+      return yield* holding(
+        tab,
+        request,
+        enter(environment, request, tab).pipe(
+          Effect.flatMap((page) => {
+            const acting = working(tab, request, act(request, tab, page));
+            return INPUTS.has(request.operation) ? inputTurns.withLock(tab.tabId, acting) : acting;
+          }),
+          // What was read may be of a page that stopped the tab while this ran.
+          Effect.tap(unlessStopped(tab.tabId)),
+        ),
+      );
     });
 
     const execute = Effect.fn("Automation.execute")(

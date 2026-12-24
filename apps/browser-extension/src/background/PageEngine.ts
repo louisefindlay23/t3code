@@ -185,11 +185,6 @@ export class PageEngine extends Context.Service<
       page: PageTarget,
       size: PageSuccess,
     ) => Effect.Effect<Screenshot, AutomationFailure>;
-    readonly evaluate: (
-      page: PageTarget,
-      expression: string,
-      awaitPromise: boolean,
-    ) => Effect.Effect<unknown, AutomationFailure>;
     readonly setColorScheme: (
       tabId: number,
       colorScheme: PreviewAutomationColorScheme,
@@ -206,7 +201,11 @@ export class PageEngine extends Context.Service<
   }
 >()("@t3tools/browser-extension/background/PageEngine") {}
 
-/** What every browser can do. The debugger protocol adds colour scheme emulation and dialogs. */
+/**
+ * What every browser can do. The debugger protocol adds colour scheme emulation and dialogs.
+ * No browser runs a script of the agent's: these are the user's signed-in pages, and a script
+ * reads whatever a page holds, such as a password a password manager has just filled in.
+ */
 export const SCRIPTED_OPERATIONS = [
   "status",
   "open",
@@ -218,7 +217,6 @@ export const SCRIPTED_OPERATIONS = [
   "press",
   "scroll",
   "select",
-  "evaluate",
   "waitFor",
   "close",
   "handoff",

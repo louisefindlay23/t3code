@@ -222,15 +222,10 @@ export const layer = (
             )
           : Effect.void;
 
-      const evaluateRaw = Effect.fnUntraced(function* (
-        tabId: number,
-        expression: string,
-        awaitPromise: boolean,
-      ) {
+      const evaluateRaw = Effect.fnUntraced(function* (tabId: number, expression: string) {
         yield* unlessDialog(tabId);
         const response = (yield* send(tabId, "Runtime.evaluate", {
           expression,
-          awaitPromise,
           returnByValue: true,
           userGesture: true,
         })) as EvaluateResult;
@@ -242,14 +237,9 @@ export const layer = (
         return response.result?.value ?? null;
       });
 
-      // The guard is a statement of its own ahead of the script, so it runs in the same
-      // document as the script does and leaves the script's value as the result.
-      const evaluate = (page: PageTarget, expression: string, awaitPromise: boolean) =>
-        evaluateRaw(page.tabId, `${originGuard(page.origin)}\n${expression}`, awaitPromise);
-
       // Input goes to whatever document the tab holds, so the site is checked right before it.
       const input = Effect.fnUntraced(function* (page: PageTarget) {
-        yield* evaluateRaw(page.tabId, originGuard(page.origin), false);
+        yield* evaluateRaw(page.tabId, originGuard(page.origin));
       });
 
       return PageEngine.of({
@@ -258,7 +248,6 @@ export const layer = (
           const value = yield* evaluateRaw(
             page.tabId,
             `(${PAGE_AGENT})(${encodeCommand(command)},${encodeCommand(page.origin)})`,
-            false,
           );
           return yield* fromPageResult(value as PageResult | undefined);
         }),
@@ -301,7 +290,6 @@ export const layer = (
           yield* input(page);
           return yield* toScreenshot(captured.data ?? "", size);
         }),
-        evaluate,
         setColorScheme: Effect.fnUntraced(function* (tabId, colorScheme) {
           const pin = pinned.get(tabId);
           if (colorScheme === "system") {

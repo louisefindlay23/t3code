@@ -215,7 +215,10 @@ export function pageAgent(command: PageCommand, origin: string): PageResult {
 
   const valueOf = (element: Element): string => {
     if (element instanceof HTMLInputElement) {
-      if (element.type === "password") return "";
+      // A page that offers to show the password turns its field into one of plain text. Firefox
+      // reports no `autocomplete` for a hint it does not know, such as one-time-code.
+      const hint = element.getAttribute("autocomplete") ?? "";
+      if (element.type === "password" || /password|one-time-code/i.test(hint)) return "";
       if (element.type === "checkbox" || element.type === "radio") {
         return element.checked ? "checked" : "unchecked";
       }

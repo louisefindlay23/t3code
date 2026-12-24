@@ -203,10 +203,7 @@ export const ExternalBrowserWsResponseMessage = Schema.Struct({
   requestId: TrimmedNonEmptyString,
   ok: Schema.Boolean,
   result: Schema.optional(Schema.Unknown),
-  /**
-   * The page the tab is on after the operation, added to an object result that has no `url`.
-   * Leave it out for `evaluate`, whose result is the page's own value.
-   */
+  /** The page the tab is on after the operation, added to an object result that has no `url`. */
   url: Schema.optional(Schema.String),
   error: Schema.optional(
     Schema.Struct({
