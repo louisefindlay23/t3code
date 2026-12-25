@@ -116,7 +116,7 @@ export function createDeferredStorage<TValue>(
 }
 
 /** Applies only the entries `local` changed since `baseline` over what other tabs stored. */
-export function mergeTabRecord<V>(
+function mergeTabRecord<V>(
   stored: Readonly<Record<string, V>> | undefined,
   local: Readonly<Record<string, V>>,
   baseline: Readonly<Record<string, V>>,
