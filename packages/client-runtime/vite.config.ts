@@ -1,6 +1,8 @@
 import "vite-plus/test/config";
 import { defineConfig } from "vite-plus";
 
+import { testWorkerLimit } from "../shared/src/testing/workerLimit.ts";
+
 export default defineConfig({
   run: {
     tasks: {
@@ -16,6 +18,7 @@ export default defineConfig({
     },
   },
   test: {
+    ...testWorkerLimit(),
     environment: "node",
     // The approval-text tests build million-part results, which outrun the 5 s default on a loaded runner.
     testTimeout: 15_000,
