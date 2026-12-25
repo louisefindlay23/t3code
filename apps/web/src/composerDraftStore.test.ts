@@ -1,5 +1,4 @@
 import { modelReconciliationHarness } from "../test/modelReconciliationHarness";
-import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
 import {
   beginAttachmentAddition,
   endAttachmentAddition,
