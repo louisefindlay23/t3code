@@ -79,6 +79,10 @@ import type {
   EnvironmentShellState,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import {
+  type AttachmentAddition,
+  insertInAddedOrder,
+} from "@t3tools/client-runtime/state/attachments";
 import { subscribeMovedThreadDrafts } from "@t3tools/client-runtime/state/peerLinks";
 import { waitForDraftHeroTransition } from "./components/chat/draftHeroTransition";
 import { readThreadPreviewState } from "./previewStateStore";
@@ -120,6 +124,7 @@ import { create } from "zustand";
 import { persist, type PersistStorage, type StorageValue } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
 import { draftModelSelectionApplies } from "./lib/chatThreadActions";
+import { createComposerDraftImageStorage } from "./lib/composerDraftImageStorage";
 import { subscribeOtherWindowSaves } from "./lib/crossWindowStore";
 import { createDeferredStorage, createMemoryStorage, type StateStorage } from "./lib/storage";
 import { randomUUID } from "./lib/utils";
@@ -177,6 +182,7 @@ export function readStoredComposerDrafts() {
   if (raw === null) return [];
   try {
     const parsed = JSON.parse(raw) as StorageValue<PersistedComposerDraftStoreState>;
+    composerDraftImages.restore(parsed);
     return parsed.version === COMPOSER_DRAFT_STORAGE_VERSION
       ? Object.values(parsed.state.draftsByThreadKey)
       : [];
@@ -216,7 +222,13 @@ let knownDrafts: Record<string, PersistedComposerThreadDraftState> = {};
  * failed send) equals the last save and is left to what another window saved since.
  */
 const clearedDraftKeys = new Set<string>();
-let pendingClearedKeys: ReadonlySet<string> = new Set();
+/** The save being written: it becomes what this window knows only once storage takes it. */
+let pendingWrite: {
+  readonly text: string;
+  readonly state: PersistedComposerDraftStoreState;
+  readonly images: ReadonlyMap<string, string>;
+  readonly cleared: ReadonlySet<string>;
+} | null = null;
 
 /** Names a text by its content, so one text gets one key and different texts get different keys. */
 function contentHash(text: string): string {
@@ -251,6 +263,12 @@ function keepUnreadableComposerSave(raw: string): boolean {
   return false;
 }
 
+function hasUnreadableComposerSave(): boolean {
+  return Object.keys(composerBaseStorage).some((key) =>
+    key.startsWith(`${COMPOSER_DRAFT_STORAGE_KEY}:unreadable:`),
+  );
+}
+
 /** Throws when storage cannot be read, which is not the same as nothing being saved. */
 function readComposerSaveText(): string | null {
   const raw = composerBaseStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY);
@@ -263,27 +281,42 @@ type ComposerPersistState =
 
 const composerBaseStorage: StateStorage =
   typeof localStorage !== "undefined" ? localStorage : createMemoryStorage();
+const composerDraftImages = createComposerDraftImageStorage(composerBaseStorage);
 
 const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPersistState>>(
   {
     getItem: (name) => composerBaseStorage.getItem(name),
     setItem: (name, text) => {
-      composerBaseStorage.setItem(name, text);
-      for (const key of pendingClearedKeys) clearedDraftKeys.delete(key);
-      // Images the write held are no longer unsaved, so their warning clears.
-      confirmWrittenAttachments(
-        (JSON.parse(text) as StorageValue<PersistedComposerDraftStoreState>).state,
-      );
+      if (pendingWrite?.text !== text) return;
+      try {
+        composerDraftImages.write(name, text, pendingWrite.images);
+        knownDrafts = { ...pendingWrite.state.draftsByThreadKey };
+        for (const key of pendingWrite.cleared) clearedDraftKeys.delete(key);
+        // Images the write held are no longer unsaved, so their warning clears.
+        confirmWrittenAttachments(pendingWrite.state);
+        if (typeof window !== "undefined") {
+          void window.desktopBridge?.flushLocalStorage?.().catch(() => undefined);
+        }
+      } catch {
+        // Storage is left as it was, so attachment verification detects the failed write.
+      }
     },
     removeItem: (name) => {
       composerBaseStorage.removeItem(name);
+      composerDraftImages.clear();
       clearedDraftKeys.clear();
     },
   },
   (value) => {
-    const state =
-      "capturedState" in value.state ? takeComposerSave(value.state.capturedState) : value.state;
-    return state === null ? null : JSON.stringify({ state, version: value.version });
+    const captured =
+      "capturedState" in value.state
+        ? takeComposerSave(value.state.capturedState)
+        : { state: value.state, cleared: new Set<string>() };
+    if (captured === null) return null;
+    const { state, images } = composerDraftImages.extract(captured.state);
+    const text = JSON.stringify({ state, version: value.version });
+    pendingWrite = { text, state: captured.state, images, cleared: captured.cleared };
+    return text;
   },
   COMPOSER_PERSIST_DEBOUNCE_MS,
 );
@@ -294,7 +327,15 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
     if (typeof raw !== "string") {
       return null;
     }
-    return JSON.parse(raw) as StorageValue<ComposerPersistState>;
+    const parsed = JSON.parse(raw) as StorageValue<PersistedComposerDraftStoreState>;
+    composerDraftImages.restore(parsed);
+    try {
+      // A kept copy of an unreadable save may name pictures the current save does not.
+      if (!hasUnreadableComposerSave()) composerDraftImages.removeUnused();
+    } catch {
+      // Unused pictures only take space; the next load tries again.
+    }
+    return parsed;
   },
   setItem: (name, value) => composerDebouncedStorage.setItem(name, value),
   removeItem: (name) => composerDebouncedStorage.removeItem(name),
@@ -756,13 +797,19 @@ interface ComposerDraftStoreState {
     threadRef: ComposerThreadTarget,
     interactionMode: ProviderInteractionMode | null | undefined,
   ) => void;
-  addImage: (threadRef: ComposerThreadTarget, image: ComposerImageAttachment) => boolean;
+  addImage: (
+    threadRef: ComposerThreadTarget,
+    image: ComposerImageAttachment,
+    addition?: AttachmentAddition,
+  ) => boolean;
   addImages: (
     threadRef: ComposerThreadTarget,
     images: ComposerImageAttachment[],
     options?: {
       allowDuplicates?: boolean;
       onCapacityExceeded?: (image: ComposerImageAttachment) => void;
+      /** The act that added them, when they took time to prepare: keeps them in added order. */
+      addition?: AttachmentAddition;
     },
   ) => string[];
   removeImage: (threadRef: ComposerThreadTarget, imageId: string) => void;
@@ -772,7 +819,11 @@ interface ComposerDraftStoreState {
   addFiles: (
     threadRef: ComposerThreadTarget,
     files: ComposerFileAttachment[],
-    options?: { allowDuplicates?: boolean; appendReference?: boolean },
+    options?: {
+      allowDuplicates?: boolean;
+      appendReference?: boolean;
+      addition?: AttachmentAddition;
+    },
   ) => { addedIds: string[]; committedIds: string[] };
   removeFile: (threadRef: ComposerThreadTarget, fileId: string) => void;
   restoreFileBytes: (threadRef: ComposerThreadTarget, fileId: string, file: File) => void;
@@ -3833,7 +3884,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
         },
-        addImage: (threadRef, image) => {
+        addImage: (threadRef, image, addition) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef);
           const threadId = resolveComposerThreadId(get(), threadRef);
           if (!threadKey || !threadId) {
@@ -3842,6 +3893,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           const acceptedIds = get().addImages(
             typeof threadRef === "string" ? DraftId.make(threadKey) : threadRef,
             [image],
+            addition ? { addition } : undefined,
           );
           return acceptedIds.includes(image.id);
         },
@@ -3896,7 +3948,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 ...state.draftsByThreadKey,
                 [threadKey]: {
                   ...existing,
-                  images: [...existing.images, ...dedupedIncoming],
+                  images: insertInAddedOrder(existing.images, dedupedIncoming, options?.addition),
                 },
               },
             };
@@ -4054,7 +4106,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                         [...accepted, ...replacements.values()].map(fileContextReference),
                       )
                     : prompt,
-                  files: [...retained, ...accepted],
+                  files: insertInAddedOrder(retained, accepted, options?.addition),
                 },
               },
             };
@@ -5092,8 +5144,14 @@ composerDraftStore.subscribe((state, previous) => {
  */
 function parseComposerSave(raw: string | null): PersistedComposerDraftStoreState | null {
   if (raw === null) return null;
+  let saved: Partial<StorageValue<PersistedComposerDraftStoreState>> | null;
   try {
-    const saved = JSON.parse(raw) as Partial<StorageValue<unknown>> | null;
+    saved = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  composerDraftImages.restore(saved);
+  try {
     const version = saved?.version;
     if (typeof version !== "number" || version > COMPOSER_DRAFT_STORAGE_VERSION) return null;
     const state =
@@ -5149,7 +5207,9 @@ function pickSticky(
  * What to write when the debounced save runs: the newer copy of each entry. Null skips this
  * save when the stored document is unreadable and could not be copied first.
  */
-function takeComposerSave(state: ComposerDraftStoreState): PersistedComposerDraftStoreState | null {
+function takeComposerSave(
+  state: ComposerDraftStoreState,
+): { state: PersistedComposerDraftStoreState; cleared: ReadonlySet<string> } | null {
   const local = partializeComposerDraftStoreState(state);
   let raw: string | null;
   try {
@@ -5158,7 +5218,12 @@ function takeComposerSave(state: ComposerDraftStoreState): PersistedComposerDraf
     // Writing without reading could erase another window's save, so wait for a read that works.
     return null;
   }
-  const saved = raw === null ? null : parseComposerSave(raw);
+  let saved: PersistedComposerDraftStoreState | null;
+  try {
+    saved = parseComposerSave(raw);
+  } catch {
+    return null;
+  }
   if (raw !== null && saved === null && !keepUnreadableComposerSave(raw)) return null;
   const savedRevisions = saved?.changedAt ?? {};
   const localIsNewer = (key: string) => isNewerRevision(localRevisions[key], savedRevisions[key]);
@@ -5173,7 +5238,6 @@ function takeComposerSave(state: ComposerDraftStoreState): PersistedComposerDraf
   const cleared = new Set(
     [...clearedDraftKeys].filter((key) => !sendingKeys.has(REVISION_KEY.thread(key))),
   );
-  pendingClearedKeys = cleared;
   const document =
     saved === null
       ? local
@@ -5225,8 +5289,7 @@ function takeComposerSave(state: ComposerDraftStoreState): PersistedComposerDraf
   for (const [key, revision] of Object.entries(changedAt)) {
     if (revision.at < forgetBefore && !composerSaveHasEntry(document, key)) delete changedAt[key];
   }
-  knownDrafts = { ...document.draftsByThreadKey };
-  return { ...document, changedAt };
+  return { state: { ...document, changedAt }, cleared };
 }
 
 function composerSaveHasEntry(document: PersistedComposerDraftStoreState, key: string): boolean {
