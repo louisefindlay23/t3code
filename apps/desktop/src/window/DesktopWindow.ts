@@ -1352,24 +1352,25 @@ export const make = Effect.gen(function* () {
     });
     let trayHostCheck: "none" | "pending" | "missing" = "none";
     window.on("close", (event) => {
-      // Quit destroys windows without "close", so this is the user closing one window.
       const othersOpen = sessionEntries.some(
         (entry) => entry !== sessionEntry && !entry.window.isDestroyed(),
       );
       // Only the last window goes to the tray; closing one of several closes it.
       const hideToTray =
         !othersOpen && !sessionEnding && trayHostCheck !== "missing" && runSync(shouldHideOnClose);
-      // A closed window leaves the saved layout unless it is the last one, whose place the next
-      // launch reuses. A window hidden in the tray is still open and keeps its name.
-      const quitting = runSync(Ref.get(desktopState.quitting));
-      if (othersOpen && !quitting) {
-        sessionEntries = sessionEntries.filter((entry) => entry !== sessionEntry);
-      } else if (!quitting && !hideToTray && environment.platform === "darwin") {
-        // The next window takes the closed one's place, not its name. Elsewhere this close quits.
-        windowName = null;
+      // Quitting closes every window, and the layout saved before it must keep them all.
+      // Otherwise the user closed this one: it leaves the saved layout unless it is the last,
+      // whose place the next launch reuses. A window hidden in the tray keeps its name.
+      if (!runSync(Ref.get(desktopState.quitting))) {
+        if (othersOpen) {
+          sessionEntries = sessionEntries.filter((entry) => entry !== sessionEntry);
+        } else if (!hideToTray && environment.platform === "darwin") {
+          // The next window takes the closed one's place, not its name. Elsewhere this close quits.
+          windowName = null;
+        }
+        clearSessionPersist();
+        startSessionWrite();
       }
-      clearSessionPersist();
-      startSessionWrite();
       if (!hideToTray) return;
       event.preventDefault();
       if (environment.platform !== "linux") {

@@ -216,12 +216,20 @@ export const make = Effect.gen(function* () {
   }).pipe(Effect.orDie);
 
   // `destroy()` skips `beforeunload`, where the page saves pending drafts.
-  const closeMain = Effect.gen(function* () {
+  const closeAppWindows = Effect.gen(function* () {
     const main = yield* liveMain;
-    if (Option.isNone(main)) return;
+    const windows = new Set(liveAppWindows());
+    if (Option.isSome(main)) windows.add(main.value);
+    if (windows.size === 0) return;
     yield* Effect.callback<void>((resume) => {
-      main.value.once("closed", () => resume(Effect.void));
-      main.value.close();
+      let remaining = windows.size;
+      for (const window of windows) {
+        window.once("closed", () => {
+          remaining -= 1;
+          if (remaining === 0) resume(Effect.void);
+        });
+        window.close();
+      }
     }).pipe(Effect.timeoutOption(MAIN_WINDOW_CLOSE_TIMEOUT));
   });
 
@@ -420,7 +428,7 @@ export const make = Effect.gen(function* () {
         }
       }),
     destroyAll: Effect.gen(function* () {
-      const closed = yield* Effect.exit(closeMain);
+      const closed = yield* Effect.exit(closeAppWindows);
       let firstFailure: Cause.Cause<never> | undefined = Exit.isFailure(closed)
         ? closed.cause
         : undefined;
