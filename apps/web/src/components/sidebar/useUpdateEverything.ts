@@ -5,9 +5,9 @@ import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cli
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
-import { APP_VERSION } from "~/branding";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isElectron } from "~/env";
+import { useRunningAppVersion } from "~/state/desktopUpdate";
 import { getServerUpdateTargetVersion } from "~/versionSkew";
 import { useEnvironments } from "~/state/environments";
 import { environmentIdsKey } from "~/state/environmentAtomList";
@@ -74,6 +74,7 @@ export function useUpdateEverything(
 ) {
   const { environments } = useEnvironments();
   const resolve = useMessages();
+  const appVersion = useRunningAppVersion();
   const environmentIds = environmentIdsKey(environments.map(({ environmentId }) => environmentId));
   const sessionStates = useAtomValue(environmentSessionStatesAtom(environmentIds));
   const updateStates = useAtomValue(environmentUpdateStatesAtom(environmentIds));
@@ -88,11 +89,11 @@ export function useUpdateEverything(
     canMaintain: canUpdateServer(sessionStates[index]!),
     updateState: updateStates[index]!,
   }));
-  const localTargetVersion = localUpdateVersion ?? APP_VERSION;
+  const localTargetVersion = localUpdateVersion ?? appVersion;
   // A build with a configured server version (patched nightly) names its own release. That must
   // give way to the app update in this run, and servers must not follow npm past it.
   const followsRegistry = getServerUpdateTargetVersion(localTargetVersion) === localTargetVersion;
-  const appTargetVersion = localUpdateVersion ?? getServerUpdateTargetVersion();
+  const appTargetVersion = localUpdateVersion ?? getServerUpdateTargetVersion(appVersion);
   // Servers follow the registry only when this app updates in the same run, so they never move
   // ahead of it. Preview builds have no registry track. A managed fleet can install from an update
   // mirror that trails the registry, so it keeps the version this app found.
@@ -100,17 +101,21 @@ export function useUpdateEverything(
     lookUpNewest &&
       localUpdateVersion !== null &&
       followsRegistry &&
-      cliReleaseChannelOf(APP_VERSION) !== "preview" &&
+      cliReleaseChannelOf(appVersion) !== "preview" &&
       machines.every((machine) => machine.serverConfig?.managedPolicy === undefined)
-      ? npmReleaseAtom(desktopUpdateChannelOf(APP_VERSION))
+      ? npmReleaseAtom(desktopUpdateChannelOf(appVersion))
       : noRegistryLookupAtom,
   );
   const targetVersion = resolveFleetTargetVersion(
     appTargetVersion,
     AsyncResult.isSuccess(registry) ? (registry.value?.version ?? null) : null,
   );
-  const { targets: servers, skipped } = channelSwitch
-    ? collectChannelSwitchTargets(machines, channelSwitch, resolve)
+  const {
+    targets: servers,
+    skipped,
+    hasRefusal,
+  } = channelSwitch
+    ? { ...collectChannelSwitchTargets(machines, channelSwitch, resolve), hasRefusal: false }
     : collectServerUpdateTargets(machines, targetVersion, resolve);
   // Track-only hosts save a setting and restart nothing, so they are neither listed nor counted.
   const moving = servers.filter((server) => server.trackOnly !== true);
@@ -136,6 +141,7 @@ export function useUpdateEverything(
 
   return {
     hasUpdates: servers.length > 0 || providers.machines.length > 0,
+    hasRefusedServer: hasRefusal,
     machines,
     ...view,
     restarts,
