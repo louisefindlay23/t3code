@@ -1,7 +1,5 @@
 import { EDITORS, EditorId, REMOTE_CAPABLE_EDITOR_IDS } from "@t3tools/contracts/editor";
 import {
-  ContextMenuItemSchema,
-  ContextMenuSource,
   DesktopAppBrandingSchema,
   DesktopEnvironmentBootstrapSchema,
   DesktopMediaReadSchema,
@@ -44,7 +42,6 @@ import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as ElectronAudio from "../../electron/ElectronAudio.ts";
 import * as ElectronClipboard from "../../electron/ElectronClipboard.ts";
 import * as ElectronDialog from "../../electron/ElectronDialog.ts";
-import * as ElectronMenu from "../../electron/ElectronMenu.ts";
 import * as ElectronShell from "../../electron/ElectronShell.ts";
 import * as ElectronTheme from "../../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
@@ -64,17 +61,6 @@ import {
   wslUncPathToLinuxPath,
 } from "../../wsl/wslPathParsing.ts";
 
-const ContextMenuPosition = Schema.Struct({
-  x: Schema.Number,
-  y: Schema.Number,
-});
-
-const ContextMenuInput = Schema.Struct({
-  items: Schema.Array(ContextMenuItemSchema),
-  position: Schema.optionalKey(ContextMenuPosition),
-  source: Schema.optionalKey(ContextMenuSource),
-});
-
 /** The app window that sent the request, or none when the sender is not an app window. */
 const senderAppWindow = Effect.fn("desktop.ipc.window.senderAppWindow")(function* (
   event: { readonly sender: { readonly id: number } } | undefined,
@@ -83,7 +69,7 @@ const senderAppWindow = Effect.fn("desktop.ipc.window.senderAppWindow")(function
   return yield* (yield* ElectronWindow.ElectronWindow).appWindowForSender(event.sender);
 });
 
-/** Dialogs and menus attach to the window that asked for them. */
+/** Dialogs attach to the window that asked for them. */
 const dialogOwner = Effect.fn("desktop.ipc.window.dialogOwner")(function* (
   event: { readonly sender: { readonly id: number } } | undefined,
 ) {
@@ -436,27 +422,6 @@ export const setTheme = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.window.setTheme")(function* (theme) {
     const electronTheme = yield* ElectronTheme.ElectronTheme;
     yield* electronTheme.setSource(theme);
-  }),
-});
-
-export const showContextMenu = DesktopIpc.makeIpcMethod({
-  channel: IpcChannels.CONTEXT_MENU_CHANNEL,
-  payload: ContextMenuInput,
-  result: Schema.NullOr(Schema.String),
-  handler: Effect.fn("desktop.ipc.window.showContextMenu")(function* (input, event) {
-    const electronMenu = yield* ElectronMenu.ElectronMenu;
-    const window = yield* dialogOwner(event);
-    if (Option.isNone(window)) {
-      return null;
-    }
-
-    const selectedItemId = yield* electronMenu.showContextMenu({
-      window: window.value,
-      items: input.items,
-      position: Option.fromNullishOr(input.position),
-      source: Option.fromNullishOr(input.source),
-    });
-    return Option.getOrNull(selectedItemId);
   }),
 });
 

@@ -541,7 +541,12 @@ const migrationEntries = [
     "RefreshMultilineInlineCodeSearchText",
     () => import("./Migrations/188_RefreshMultilineInlineCodeSearchText.ts"),
   ],
-  [189, "PeerLinkWakeMac", () => import("./Migrations/189_PeerLinkWakeMac.ts")],
+  [
+    189,
+    "SharedSessionSubagentIndexes",
+    () => import("./Migrations/189_SharedSessionSubagentIndexes.ts"),
+  ],
+  [190, "PeerLinkWakeMac", () => import("./Migrations/190_PeerLinkWakeMac.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
