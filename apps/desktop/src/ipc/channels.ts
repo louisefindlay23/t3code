@@ -5,7 +5,6 @@ export const SET_MENU_BAR_STATUS_CHANNEL = "desktop:set-menu-bar-status";
 export const PICK_PROJECT_FAVICON_CHANNEL = "desktop:pick-project-favicon";
 export const PICK_THEME_FILES_CHANNEL = "desktop:pick-theme-files";
 export const SET_THEME_CHANNEL = "desktop:set-theme";
-export const CONTEXT_MENU_CHANNEL = "desktop:context-menu";
 export const OPEN_EXTERNAL_CHANNEL = "desktop:open-external";
 export const OPEN_WINDOW_CHANNEL = "desktop:open-window";
 export const GET_WINDOW_NAME_CHANNEL = "desktop:get-window-name";
