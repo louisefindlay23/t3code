@@ -636,7 +636,14 @@ export const revealWindow = DesktopIpc.makeIpcMethod({
     if (Option.isNone(window)) {
       return;
     }
-    yield* (yield* ElectronWindow.ElectronWindow).reveal(window.value);
+    const electronWindow = yield* ElectronWindow.ElectronWindow;
+    const main = yield* electronWindow.main;
+    if (Option.isSome(main) && main.value !== window.value) {
+      yield* electronWindow.reveal(window.value);
+      return;
+    }
+    // Unlike a plain reveal, this waits for the first paint of a window that is still loading.
+    yield* (yield* DesktopWindow.DesktopWindow).activate;
   }),
 });
 
