@@ -45,8 +45,8 @@ jobs:
           FORK_REPOSITORY: ${{ github.repository }}
           WORKFLOW_SHA: ${{ github.sha }}
           # Newest upstream nightly merged into main; upstream-sync.yml moves these two together.
-          PATCH_BASE: v0.1.19-nightly.20261230.7019
-          PATCH_BASE_SHA: 1f9a4589f41fcaa452ed8f48c5dc9e78b937d24e
+          PATCH_BASE: v0.1.19-nightly.20261230.7032
+          PATCH_BASE_SHA: d40a5e9ebeee0beef9821c7ab711e9a23400b67c
         run: |
           set -euo pipefail
 
