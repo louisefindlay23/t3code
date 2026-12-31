@@ -5,6 +5,7 @@ import {
   ORCHESTRATION_CACHE_SCHEMA_VERSION,
   decodeOrDiscardOrchestrationCache,
   lastConnectedRoutesFromCatalog,
+  markDpopTunnelFailedInCatalog,
   putRemoteDpopTokenInCatalog,
   registerConnectionInCatalog,
   removeCatalogValue,
@@ -1015,6 +1016,10 @@ export const layer = Layer.effectContext(
           ),
         ),
       put: (token) => catalog.update((document) => putRemoteDpopTokenInCatalog(document, token)),
+      markTunnelFailed: (environmentId, tunnelUrl) =>
+        catalog.update((document) =>
+          markDpopTunnelFailedInCatalog(document, environmentId, tunnelUrl),
+        ),
       remove: (environmentId) =>
         catalog.update((document) => ({
           ...document,

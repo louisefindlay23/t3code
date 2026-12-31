@@ -83,6 +83,7 @@ import {
   type AttachmentAddition,
   insertInAddedOrder,
 } from "@t3tools/client-runtime/state/attachments";
+import { createDraftSaveReporter } from "@t3tools/client-runtime/state/saved-drafts";
 import { subscribeMovedThreadDrafts } from "@t3tools/client-runtime/state/peerLinks";
 import { waitForDraftHeroTransition } from "./components/chat/draftHeroTransition";
 import { readThreadPreviewState } from "./previewStateStore";
@@ -123,6 +124,7 @@ import {
 import { create } from "zustand";
 import { persist, type PersistStorage, type StorageValue } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
+import { getMessages, msg } from "gt-react";
 import { draftModelSelectionApplies } from "./lib/chatThreadActions";
 import { createComposerDraftImageStorage } from "./lib/composerDraftImageStorage";
 import { subscribeOtherWindowSaves } from "./lib/crossWindowStore";
@@ -282,6 +284,21 @@ type ComposerPersistState =
 const composerBaseStorage: StateStorage =
   typeof localStorage !== "undefined" ? localStorage : createMemoryStorage();
 const composerDraftImages = createComposerDraftImageStorage(composerBaseStorage);
+/** Set while a new picture is tried. If it does not fit, it is dropped and the text is saved alone. */
+let tryingNewPicture = false;
+const reportDraftSave = createDraftSaveReporter(() => {
+  // A static import closes a cycle through lib/utils that stops the app from starting.
+  void Promise.all([getMessages(), import("./components/ui/toast")]).then(([m, { toastManager }]) =>
+    toastManager.add({
+      type: "error",
+      title: m(msg("Draft not saved")),
+      description: m(
+        msg("Storage may be full. Copy your text before you reload or close T3 Code."),
+      ),
+      timeout: 0,
+    }),
+  );
+});
 
 const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPersistState>>(
   {
@@ -297,8 +314,12 @@ const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPers
         if (typeof window !== "undefined") {
           void window.desktopBridge?.flushLocalStorage?.().catch(() => undefined);
         }
+        reportDraftSave(true);
+        return true;
       } catch {
         // Storage is left as it was, so attachment verification detects the failed write.
+        if (!tryingNewPicture) reportDraftSave(false);
+        return false;
       }
     },
     removeItem: (name) => {
@@ -2863,10 +2884,12 @@ function verifyPersistedAttachments(
 ): boolean {
   let saved: ReadonlyArray<PersistedComposerImageAttachment> = [];
   let deferred = false;
+  tryingNewPicture = true;
   try {
-    deferred = !composerDebouncedStorage.flush();
+    deferred = composerDebouncedStorage.flush() === "deferred";
     if (!deferred) saved = readPersistedAttachmentsFromStorage(threadKey);
   } catch {}
+  tryingNewPicture = false;
   set((state) => {
     const current = state.draftsByThreadKey[threadKey];
     if (!current) {

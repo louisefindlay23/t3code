@@ -56,6 +56,7 @@ import * as WslImagePaste from "./WslImagePaste.ts";
 import { makeAltMenuTap } from "./AltMenuTap.ts";
 import { linuxTrayHostAvailable } from "./LinuxTrayHost.ts";
 import { watchMacKeyHold } from "./MacKeyHold.ts";
+import { makeStrayMacMouseMoveCheck } from "./StrayMacMouseMove.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
@@ -160,6 +161,8 @@ export class DesktopWindow extends Context.Service<
     readonly handleBackendNotReady: Effect.Effect<void>;
     readonly flushMainWindowBounds: Effect.Effect<void>;
     readonly prepareCaptureReveal: Effect.Effect<void>;
+    /** Brings forward the window a capture goes to: the working thread pop-out, or the main window. */
+    readonly activateForCapture: Effect.Effect<void, DesktopWindowError>;
     readonly dispatchMenuAction: (
       action: string,
       options?: { readonly reveal?: boolean },
@@ -192,6 +195,8 @@ export class DesktopWindow extends Context.Service<
     readonly revealThreadPopout: (name: string) => Effect.Effect<void>;
     /** The open thread pop-out window that was admitted under `name`. */
     readonly threadPopout: (name: string) => Effect.Effect<Option.Option<Electron.BrowserWindow>>;
+    /** The thread pop-out the user last worked in, unless that was the main window. */
+    readonly workingThreadPopout: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly runMainContentsCommand: (command: MainWindowContentsCommand) => Effect.Effect<void>;
     readonly syncAppearance: Effect.Effect<void>;
   }
@@ -663,6 +668,12 @@ export const make = Effect.gen(function* () {
   // process and state. One IPC call from the app's top frame buys one window with that name.
   const allowedThreadPopoutNames = new Set<string>();
   const threadPopouts = new Map<string, Electron.BrowserWindow>();
+  // The same rule as `workingKey` in the page's threadPopoutStore, which picks a capture's thread.
+  let workingPopout: Electron.BrowserWindow | null = null;
+  const popoutOpeners = new WeakMap<Electron.BrowserWindow, Electron.BrowserWindow>();
+  const workingThreadPopout = Effect.sync(() =>
+    Option.filter(Option.fromNullishOr(workingPopout), (popout) => !popout.isDestroyed()),
+  );
   // The theme as of the last sync, for the title bar of a pop-out opened after it.
   let shouldUseDarkColors = false;
 
@@ -1219,6 +1230,9 @@ export const make = Effect.gen(function* () {
     });
     // Closing or reloading one app window must leave the pop-outs of the others open.
     const ownPopoutNames = new Set<string>();
+    window.on("focus", () => {
+      workingPopout = null;
+    });
     window.webContents.on("did-create-window", (popout, { frameName }) => {
       if (threadPopouts.size > 0 && !popout.isFullScreen()) {
         const bounds = popout.getBounds();
@@ -1231,6 +1245,11 @@ export const make = Effect.gen(function* () {
       }
       threadPopouts.set(frameName, popout);
       ownPopoutNames.add(frameName);
+      popoutOpeners.set(popout, window);
+      if (popout.isFocused()) workingPopout = popout;
+      popout.on("focus", () => {
+        workingPopout = popout;
+      });
       // The app runs in this window's page. A covered or minimized page stops its frames,
       // timers and resize observers, which would freeze every pop-out it draws.
       holdBackgroundThrottlingOff(window.webContents, "thread-popouts", true);
@@ -1285,6 +1304,7 @@ export const make = Effect.gen(function* () {
       popout.once("closed", () => {
         threadPopouts.delete(frameName);
         ownPopoutNames.delete(frameName);
+        if (workingPopout === popout) workingPopout = null;
         if (ownPopoutNames.size === 0 && !window.isDestroyed()) {
           holdBackgroundThrottlingOff(window.webContents, "thread-popouts", false);
         }
@@ -1344,6 +1364,14 @@ export const make = Effect.gen(function* () {
           event.preventDefault();
         }
       });
+      if (environment.platform === "darwin") {
+        const isStrayMove = makeStrayMacMouseMoveCheck(() =>
+          Electron.screen.getCursorScreenPoint(),
+        );
+        targetWindow.webContents.on("before-mouse-event", (event, input) => {
+          if (isStrayMove(input)) event.preventDefault();
+        });
+      }
       targetWindow.webContents.on("input-event", (_event, input) => {
         if (targetWindow.isDestroyed()) return;
         if (input.type === "mouseDown" || input.type === "mouseWheel") altMenuTap?.disarm();
@@ -1881,6 +1909,28 @@ export const make = Effect.gen(function* () {
     runFork(dispatchRendererEvent(SYSTEM_RESUME_CHANNEL, undefined, { reveal: false }));
   });
 
+  const activate = Effect.gen(function* () {
+    if (yield* Ref.get(desktopState.quitting)) return;
+    const existingWindow = yield* currentMainWindow;
+    if (Option.isSome(existingWindow)) {
+      yield* revealMain(existingWindow.value);
+      return;
+    }
+    if (mainClosedDuringStartup) {
+      yield* ensureMain;
+      return;
+    }
+    const backendReady = yield* Ref.get(backendReadyRef);
+    if (!backendReady) {
+      const splash = yield* Ref.get(splashWindowRef);
+      if (Option.isSome(splash)) {
+        yield* electronWindow.reveal(splash.value);
+        return;
+      }
+    }
+    yield* createMainIfBackendReady;
+  }).pipe(Effect.withSpan("desktop.window.activate"));
+
   return DesktopWindow.of({
     createMain: createMain.pipe(Effect.flatMap(requireWindow)),
     ensureMain: ensureMain.pipe(Effect.flatMap(requireWindow)),
@@ -1898,32 +1948,21 @@ export const make = Effect.gen(function* () {
     }),
     revealOrCreateMain,
     prepareCaptureReveal: Effect.gen(function* () {
+      const popout = yield* workingThreadPopout;
+      if (Option.isSome(popout)) {
+        yield* electronWindow.prepareReveal(popout.value);
+        return;
+      }
       const existingWindow = yield* currentMainWindow;
       if (Option.isSome(existingWindow) && !pendingMainReveals.has(existingWindow.value)) {
         yield* electronWindow.prepareReveal(existingWindow.value);
       }
     }),
-    activate: Effect.gen(function* () {
-      if (yield* Ref.get(desktopState.quitting)) return;
-      const existingWindow = yield* currentMainWindow;
-      if (Option.isSome(existingWindow)) {
-        yield* revealMain(existingWindow.value);
-        return;
-      }
-      if (mainClosedDuringStartup) {
-        yield* ensureMain;
-        return;
-      }
-      const backendReady = yield* Ref.get(backendReadyRef);
-      if (!backendReady) {
-        const splash = yield* Ref.get(splashWindowRef);
-        if (Option.isSome(splash)) {
-          yield* electronWindow.reveal(splash.value);
-          return;
-        }
-      }
-      yield* createMainIfBackendReady;
-    }).pipe(Effect.withSpan("desktop.window.activate")),
+    activate,
+    activateForCapture: Effect.gen(function* () {
+      const popout = yield* workingThreadPopout;
+      yield* Option.isSome(popout) ? electronWindow.reveal(popout.value) : activate;
+    }).pipe(Effect.withSpan("desktop.window.activateForCapture")),
     createMainIfBackendReady,
     showConnectingSplash,
     handleBackendReady: Effect.fn("desktop.window.handleBackendReady")(function* (httpBaseUrl) {
@@ -1947,10 +1986,15 @@ export const make = Effect.gen(function* () {
       yield* Effect.annotateCurrentSpan({ event: event.type, captureId: id ?? null });
       const ownerId = id === undefined ? undefined : snapShotWindows.get(id);
       const owner = ownerId === undefined ? Option.none() : yield* liveAppWindow(ownerId);
+      const started = event.type === "started";
+      const popout = started ? yield* workingThreadPopout : Option.none();
+      // A pop-out is drawn by its opener's page, so that window takes the capture.
+      const opener = Option.isSome(popout) ? popoutOpeners.get(popout.value) : undefined;
       const sentTo = yield* dispatchRendererEvent(SNAP_SHOT_EVENT_CHANNEL, event, {
-        reveal: event.type === "started",
-        window: Option.getOrUndefined(owner),
+        reveal: started && Option.isNone(popout),
+        window: Option.getOrUndefined(owner) ?? opener,
       });
+      if (Option.isSome(popout)) yield* electronWindow.reveal(popout.value);
       if (id === undefined) return;
       if (event.type === "failed") snapShotWindows.delete(id);
       else if (Option.isSome(sentTo)) snapShotWindows.set(id, sentTo.value.webContents.id);
@@ -2008,6 +2052,7 @@ export const make = Effect.gen(function* () {
       const popout = yield* Effect.sync(() => threadPopouts.get(name));
       return Option.filter(Option.fromNullishOr(popout), (open) => !open.isDestroyed());
     }),
+    workingThreadPopout,
     runMainContentsCommand: Effect.fn("desktop.window.runMainContentsCommand")(function* (command) {
       yield* Effect.annotateCurrentSpan({ command });
       // A focused OAuth popup must not receive the app's Reload command.
