@@ -506,6 +506,12 @@ jobs:
             !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
         run: *shallow_checkout
 
+      # GitHub's Ubuntu 24.04 runners block the unprivileged user namespaces the Cursor SDK sandbox
+      # tests need. Upstream's Blacksmith runners allow them.
+      - name: Allow the command sandbox on the fork's runner
+        if: github.repository != 'pingdotgg/t3code'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - uses: ./.github/actions/setup-apt-mirrors
         if: &test_desktop >-
           matrix.suite == 'packages' &&

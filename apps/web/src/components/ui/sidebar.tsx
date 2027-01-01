@@ -17,7 +17,12 @@ import {
   SheetPopup,
   SheetTitle,
 } from "~/components/ui/sheet";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import {
+  Tooltip,
+  TooltipPopup,
+  TooltipScrollDismissArea,
+  TooltipTrigger,
+} from "~/components/ui/tooltip";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { useResizeDrag } from "~/hooks/useResizeDrag";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -864,6 +869,7 @@ function SidebarContent({
         // Rows provide keyboard access; exclude the viewport from tab order to flatten VoiceOver's WebKit
         // interaction boundary.
         viewportTabIndex={-1}
+        render={<TooltipScrollDismissArea />}
         // Keep the scrollbar clear of the inner half of the 16px desktop resize rail.
         className="h-auto min-h-0 w-auto flex-1 sm:mr-2 [&>[data-slot=scroll-area-viewport]]:[--fade-size:0.75rem]"
       >

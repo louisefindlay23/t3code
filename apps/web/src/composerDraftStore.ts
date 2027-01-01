@@ -193,6 +193,23 @@ export function readStoredComposerDrafts() {
   }
 }
 
+/** Whether another tab saved unsent work for a thread. Drafts that cannot be read count as work. */
+export function hasComposerDraftFromAnotherTab(threadRef: ScopedThreadRef): boolean {
+  const key = composerTargetKey(threadRef);
+  try {
+    const raw = readComposerSaveText();
+    if (raw === null) return false;
+    const stored = parseComposerSave(raw);
+    if (stored === null) return true;
+    const saved = stored.draftsByThreadKey[key];
+    if (!saved || !persistedComposerDraftHasUserContent(saved)) return false;
+    // A draft cleared here stays in storage until the debounced save. It is not another tab's.
+    return !Equal.equals(saved, knownDrafts[key]);
+  } catch {
+    return true;
+  }
+}
+
 function nextRevision(previous: ComposerRevision | undefined): ComposerRevision {
   return { at: Math.max(Date.now(), (previous?.at ?? 0) + 1), by: COMPOSER_WINDOW_ID };
 }
