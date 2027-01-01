@@ -61,6 +61,7 @@ const layerFixedPeerLink = (
       setWakeMac: () => Effect.die("unused"),
       wake: () => Effect.die("unused"),
       list: Effect.succeed([]),
+      summary: () => Effect.succeedNone,
       names: Effect.succeed([]),
       get: () => Effect.succeedNone,
       unlink: () => Effect.die("unused"),
